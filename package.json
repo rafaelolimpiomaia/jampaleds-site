@@ -1,0 +1,20 @@
+{
+  "name": "jampaleds",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Site e painel da JampaLeds (LED automotivo em João Pessoa-PB)",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/server.js",
+    "setup": "node server/scripts/setup.js",
+    "create-admin": "node --env-file-if-exists=.env server/scripts/create-admin.js",
+    "import-catalog": "node --env-file-if-exists=.env server/scripts/import-catalog.js",
+    "test": "node --test \"tests/*.test.mjs\" tests/smoke.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1"
+  }
+}

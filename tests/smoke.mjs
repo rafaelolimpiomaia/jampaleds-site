@@ -83,20 +83,15 @@ function load(products, configPatch) {
   const hs = [...d.querySelectorAll("h1,h2,h3")].map((h) => +h.tagName[1]);
   t("hierarquia de headings sem saltos", hs.every((n, i) => i === 0 || n - hs[i - 1] <= 1), hs.join(""));
   const f = d.querySelectorAll(".faq-q");
-  t("FAQ com 7 perguntas", f.length === 7);
+  t("FAQ com 6 perguntas", f.length === 6);
   f[0].click();
   t("FAQ abre: aria-expanded=true e painel visivel", f[0].getAttribute("aria-expanded") === "true" && !d.getElementById("faq-resposta-1").hidden);
   f[0].click();
   t("FAQ fecha: aria-expanded=false", f[0].getAttribute("aria-expanded") === "false");
   const noName = [...d.querySelectorAll("button")].filter((b) => !b.textContent.trim() && !b.getAttribute("aria-label"));
   t("botoes com nome acessivel", noName.length === 0);
-  // kelvin
-  const k = [...d.querySelectorAll(".kelvin-option")];
-  k[0].click();
-  t("kelvin clique 3000K", k[0].getAttribute("aria-checked") === "true" && k[2].getAttribute("aria-checked") === "false" && d.documentElement.style.getPropertyValue("--light") === "#FFB547");
-  const ev = (key) => k[0].dispatchEvent(new (d.defaultView.KeyboardEvent)("keydown", { key, bubbles: true, cancelable: true }));
-  ev("ArrowRight");
-  t("kelvin seta direita -> 4300K", k[1].getAttribute("aria-checked") === "true");
+  // sem rótulos de temperatura de cor (ex.: 3000K, 6000K) na página
+  t("sem seletor de cor nem numeros em K", !d.querySelector(".kelvin-option, .k-label__temp") && !/d{4}K/.test(d.body.textContent.replace(/Lâmpada Farol H7 6000K/g, "")), "ainda há texto em K");
   // menu
   const tg = d.querySelector("[data-nav-toggle]");
   tg.click();
@@ -166,7 +161,7 @@ function load(products, configPatch) {
   const selos = [...d.querySelectorAll(".product-card")].map((c) => [...c.querySelectorAll(".product-badges li")].map((li) => li.textContent).join("+"));
   t("selos so com numero no nome", selos.join("|") === "40.000 LM|", selos.join("|"));
   const selosDestaque = [...d.querySelectorAll(".product-feature .product-badges li")].map((li) => li.textContent).join("+");
-  t("selos no destaque", selosDestaque === "9600 LM+6500K+8000K", selosDestaque);
+  t("selos no destaque so com lumens", selosDestaque === "9600 LM", selosDestaque);
 }
 // ---- sem numero de WhatsApp: links caem no catalogo
 {

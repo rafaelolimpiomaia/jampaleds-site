@@ -196,44 +196,6 @@
     });
   }
 
-  /* ---------- Seletor de temperatura de cor ---------- */
-
-  function initKelvin() {
-    const group = document.querySelector("[data-kelvin-group]");
-    if (!group) return;
-    const options = Array.prototype.slice.call(group.querySelectorAll('[role="radio"]'));
-    const hint = document.querySelector("[data-kelvin-hint]");
-
-    function select(index, focus) {
-      options.forEach(function (option, i) {
-        const active = i === index;
-        option.setAttribute("aria-checked", String(active));
-        option.tabIndex = active ? 0 : -1;
-      });
-      const chosen = options[index];
-      document.documentElement.style.setProperty("--light", chosen.getAttribute("data-color"));
-      if (hint) hint.textContent = chosen.getAttribute("data-hint");
-      if (focus) chosen.focus();
-    }
-
-    options.forEach(function (option, index) {
-      option.addEventListener("click", function () {
-        select(index, false);
-      });
-      option.addEventListener("keydown", function (event) {
-        let next = null;
-        if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (index + 1) % options.length;
-        else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (index - 1 + options.length) % options.length;
-        else if (event.key === "Home") next = 0;
-        else if (event.key === "End") next = options.length - 1;
-        if (next !== null) {
-          event.preventDefault();
-          select(next, true);
-        }
-      });
-    });
-  }
-
   /* ---------- Foto do hero ----------
      A foto é opcional: se carregar, o hero ganha .has-photo (tinta de cor e sombra
      para leitura); se faltar, a <picture> sai e fica o fundo desenhado. */
@@ -422,12 +384,11 @@
   }
 
   /* Selos técnicos lidos do NOME do produto, só quando o número está escrito nele:
-     "LED 40.000LM PREMIUM" -> "40.000 LM"; "H4 6500K" -> "6500K". */
+     "LED 40.000LM PREMIUM" -> "40.000 LM". */
   function productBadges(name) {
     const badges = [];
     const patterns = [
-      { re: /(\d{1,3}(?:\.\d{3})+|\d{3,6})\s*LM\b/gi, label: function (n) { return n + " LM"; } },
-      { re: /\b(\d{4,5})\s*K\b/gi, label: function (n) { return n + "K"; } }
+      { re: /(\d{1,3}(?:\.\d{3})+|\d{3,6})\s*LM\b/gi, label: function (n) { return n + " LM"; } }
     ];
     patterns.forEach(function (pattern) {
       let match = pattern.re.exec(String(name || ""));
@@ -1318,7 +1279,6 @@
   initStaticLinks();
   initTracking();
   initHeader();
-  initKelvin();
   initHeroPhoto();
   initFinder();
   initBeamButtons();

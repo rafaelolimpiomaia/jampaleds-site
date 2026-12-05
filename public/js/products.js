@@ -11,7 +11,7 @@
  *   name: "Nome do produto",           // nome exibido e enviado na mensagem do WhatsApp (obrigatório)
  *   category: "Faróis",               // categoria; vira um filtro quando houver 2 ou mais (obrigatório)
  *   description: "Texto curto" | null, // descrição; null = não aparece
- *   specs: ["12V", "6000K"] | null,    // especificações em lista; null ou [] = não aparece
+ *   specs: ["12V"] | null,    // especificações em lista; null ou [] = não aparece
  *   image: "assets/produtos/arquivo.jpg" | null, // foto; null = placeholder com as iniciais
  *   imageAlt: "Descrição da foto",     // texto alternativo da foto (para leitores de tela)
  *   priceCents: 23500 | null,          // preço em centavos (23500 = R$ 235,00); null = não aparece.

@@ -94,10 +94,6 @@ window.JAMPA_CONFIG = {
       answer: "Informe o modelo e o ano do veículo pelo WhatsApp para confirmar a compatibilidade."
     },
     {
-      question: "Qual temperatura de cor escolher?",
-      answer: "Depende do tom que você prefere: 3000K é uma luz amarelada; 4300K, branca quente; 6000K, branca fria, de visual moderno. Confirme pelo WhatsApp qual opção existe para o seu veículo."
-    },
-    {
       question: "Como faço um pedido?",
       answer: "Pelo WhatsApp (83) 98703-0318: envie o nome do produto e o modelo do veículo e a JampaLeds confirma a disponibilidade."
     }

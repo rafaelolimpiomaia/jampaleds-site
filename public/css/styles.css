@@ -597,11 +597,6 @@ main:focus {
 .k-5500 { --k: #DEE8F4; }
 .k-6000 { --k: #CFE6FF; }
 
-.k-label__temp {
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-
 .kelvin-bar {
   height: 2px;
   background: linear-gradient(90deg, var(--k3000), var(--k4300) 50%, var(--k6000));
@@ -853,8 +848,7 @@ main:focus {
   isolation: isolate;
 }
 
-/* Foto real do hero: fica atrás de tudo. A tinta (.hero-tint) usa --light, então o
-   seletor 3000/4300/6000K muda a cor da luz sobre a foto. A sombra (.hero-shade)
+/* Foto real do hero: fica atrás de tudo. A tinta (.hero-tint) usa --light para dar o tom da luz sobre a foto. A sombra (.hero-shade)
    escurece o lado do texto para manter contraste AA. Sem foto, nada disso aparece. */
 .hero-photo {
   position: absolute;
@@ -1041,89 +1035,6 @@ main:focus {
 
 .hero-actions .btn {
   flex: 1 1 220px;
-}
-
-.kelvin-picker {
-  margin-top: 2.6rem;
-  padding-top: 1.4rem;
-  border-top: 1px solid var(--line);
-  max-width: 560px;
-}
-
-.kelvin-picker__label {
-  font-size: 0.8rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.kelvin-options {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-top: 0.9rem;
-}
-
-.kelvin-option {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  grid-template-rows: auto auto;
-  column-gap: 10px;
-  align-items: center;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--bg-2);
-  text-align: left;
-  transition: border-color 0.25s ease, background-color 0.25s ease;
-}
-
-.kelvin-option:hover {
-  border-color: var(--line-strong);
-}
-
-.kelvin-option[aria-checked="true"] {
-  border-color: var(--light);
-  background: var(--bg-3);
-}
-
-.kelvin-option__swatch {
-  grid-row: span 2;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--swatch);
-  opacity: 0.45;
-  transition: opacity 0.25s ease;
-}
-
-.kelvin-option__swatch--3000 { --swatch: #FFB547; }
-.kelvin-option__swatch--4300 { --swatch: #FFE2B8; }
-.kelvin-option__swatch--6000 { --swatch: #CFE6FF; }
-
-.kelvin-option[aria-checked="true"] .kelvin-option__swatch {
-  opacity: 1;
-}
-
-.kelvin-option__value {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 1.05rem;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-
-.kelvin-option__name {
-  font-size: 0.78rem;
-  color: var(--muted);
-}
-
-.kelvin-picker__hint {
-  min-height: 1.6em;
-  margin-top: 0.8rem;
-  font-size: 0.92rem;
-  color: var(--muted);
 }
 
 @media (min-width: 768px) {

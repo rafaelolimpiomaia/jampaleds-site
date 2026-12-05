@@ -132,7 +132,7 @@ function run() {
         if (existing) {
           id = existing.id;
           const data = validateProduct(db, fields, { partial: true });
-          if (getProductRow(db, id).image_path) data.imageAlt = data.name;
+          if (getProductRow(db, id).image_path) data.imageAlt = null;
           updateProduct(db, id, data);
           summary.updated++;
         } else {
@@ -149,7 +149,7 @@ function run() {
         if (samePhoto(row, photo.buf)) {
           summary.photosKept++;
         } else {
-          const { relPath, oldPath } = replaceProductImage(db, uploadsDir, row, photo.buf, photo.ext, row.name);
+          const { relPath, oldPath } = replaceProductImage(db, uploadsDir, row, photo.buf, photo.ext, null);
           newFiles.push(relPath);
           if (oldPath) oldFiles.push(oldPath);
           summary.photosSet++;

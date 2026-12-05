@@ -1063,55 +1063,6 @@ main:focus {
   }
 }
 
-/* ---------- Faixa de confiança (só fatos) ---------- */
-
-.trust {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  list-style: none;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg-2);
-}
-
-.trust li {
-  display: grid;
-  place-items: center;
-  min-height: 56px;
-  padding: 12px 14px;
-  font-size: 0.82rem;
-  font-weight: 600;
-  line-height: 1.3;
-  text-align: center;
-  text-wrap: balance;
-  color: var(--muted);
-}
-
-.trust li:nth-child(even) {
-  border-left: 1px solid var(--line);
-}
-
-.trust li:nth-child(n + 3) {
-  border-top: 1px solid var(--line);
-}
-
-@media (min-width: 768px) {
-  .trust {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  .trust li {
-    font-size: 0.88rem;
-  }
-
-  .trust li:nth-child(n + 2) {
-    border-left: 1px solid var(--line);
-  }
-
-  .trust li:nth-child(n + 3) {
-    border-top: 0;
-  }
-}
-
 /* ---------- Encontre o LED do seu veículo ---------- */
 
 .finder {

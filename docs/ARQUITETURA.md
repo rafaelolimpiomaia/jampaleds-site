@@ -63,12 +63,14 @@ Produto (formato público e do painel):
 ```
 Categoria: `{ "id", "name", "slug", "sortOrder", "productCount", "activeProductCount" }`.
 
-Erro (todas as rotas): HTTP 4xx/5xx com `{ "error": { "code": "VALIDATION|NOT_FOUND|UNAUTHORIZED|FORBIDDEN|CONFLICT|RATE_LIMITED|PAYLOAD_TOO_LARGE|UNSUPPORTED_MEDIA|INTERNAL", "message": "texto em pt-BR", "fields": { "name": "…" } } }`. O campo `fields` só aparece em erros de validação.
+Erro (todas as rotas): HTTP 4xx/5xx com `{ "error": { "code": "VALIDATION|NOT_FOUND|METHOD_NOT_ALLOWED|UNAUTHORIZED|FORBIDDEN|CONFLICT|RATE_LIMITED|PAYLOAD_TOO_LARGE|UNSUPPORTED_MEDIA|INTERNAL", "message": "texto em pt-BR", "fields": { "name": "…" } } }`. O campo `fields` só aparece em erros de validação.
+- Rota de API inexistente: 404 `NOT_FOUND`. Método errado numa rota existente (ex.: `POST /api/products`): 405 `METHOD_NOT_ALLOWED` com o cabeçalho `Allow` (GET implica HEAD).
+- IDs nas rotas (`:id`) só na forma canônica: inteiro positivo sem zero à esquerda (`01`, `0`, `1e3` → 404).
 
 ## API pública
 - `GET /api/health` → `{ "ok": true }`
-- `GET /api/products?category=<slug>&q=<texto>` → `{ "products": [...] }`. Retorna só produtos ativos, ordenados por `featured DESC, sort_order, name`. A busca `q` ignora acentos e maiúsculas e procura em nome, descrição, specs e categoria.
-- `GET /api/categories` → `{ "categories": [...] }`, só as que têm pelo menos um produto ativo.
+- `GET /api/products?category=<slug>&q=<texto>` → `{ "products": [...] }`. Retorna só produtos ativos, ordenados por `featured DESC, sort_order, name`. O nome segue a ordem do português, igual ao `localeCompare('pt-BR')` do painel: sem diferenciar maiúsculas nem acentos, e o acento só desempata (Água, Alfa, bola, Écran, Zebra). Na descrição, CRLF/CR vira LF antes da validação. A busca `q` ignora acentos e maiúsculas e procura em nome, descrição, nos itens de specs (não no JSON guardado) e categoria.
+- `GET /api/categories` → `{ "categories": [...] }`, só as que têm pelo menos um produto ativo. Aqui `productCount` conta só os produtos ativos (igual a `activeProductCount`); no painel continua contando todos.
 - `POST /api/events`, com corpo `{ "type": "whatsapp_click", "context": "hero|product|header|floating|about|catalog|faq|contact|final|footer|reviews|search", "productId": 1|null }`. Responde 204. Aceita `Content-Type` `application/json` ou `text/plain`, porque o `sendBeacon` envia como texto. Limite de 30 eventos por minuto por IP, contados só em memória.
 
 ## Autenticação (painel)
@@ -89,22 +91,23 @@ Erro (todas as rotas): HTTP 4xx/5xx com `{ "error": { "code": "VALIDATION|NOT_FO
 - `DELETE /api/admin/products/:id` → 204. Também apaga o arquivo de imagem.
 - `POST /api/admin/products/:id/image` com `{ "data": "data:image/webp;base64,…", "alt": "…" }` → produto atualizado. Substitui a imagem anterior e apaga o arquivo antigo.
 - `DELETE /api/admin/products/:id/image` → produto atualizado.
-- `GET /api/admin/categories`, `POST /api/admin/categories` com `{ name, sortOrder }`, `PUT /api/admin/categories/:id`, `DELETE /api/admin/categories/:id`. O DELETE devolve 409 `CONFLICT` se a categoria ainda tiver produtos.
+- `GET /api/admin/categories`, `POST /api/admin/categories` com `{ name, sortOrder }`, `PUT /api/admin/categories/:id`, `DELETE /api/admin/categories/:id`. O DELETE devolve 409 `CONFLICT` se a categoria ainda tiver produtos. POST/PUT devolvem 409 `CONFLICT` se já existir categoria com o mesmo nome ignorando acentos e maiúsculas ("Faróis", "FARÓIS" e "Farois" são o mesmo nome).
 
 ## Preço (adicionado em 2026-12-04, aprovado pelo cliente)
 - **Coluna:** `products.price_cents INTEGER NULL`. A migração roda na inicialização com `ALTER TABLE` quando a coluna ainda não existe.
 - **JSON:** `"priceCents": 23500 | null` (público e painel). No POST e no PUT, aceita `priceCents` inteiro entre 0 e 100000000 ou `null`.
 - **Painel:** campo "Preço (R$)" opcional, que aceita `235`, `235,00` e `1.234,50`. Vazio vira `null`. A lista mostra uma coluna de preço.
-- **Site:** exibe `R$ 235,00` com `Intl.NumberFormat('pt-BR', {style:'currency', currency:'BRL'})` quando `priceCents` não é `null`. Sem preço, nada é mostrado. O botão continua "Consultar disponibilidade" pelo WhatsApp.
+- **Site:** exibe `R$ 235,00` com `Intl.NumberFormat('pt-BR', {style:'currency', currency:'BRL'})` quando `priceCents` é maior que zero. Sem preço (`null` ou `0`), nada é mostrado. O botão continua "Consultar disponibilidade" pelo WhatsApp.
 - **Valores:** os preços vêm do catálogo oficial do WhatsApp e nunca são inventados.
 
 ## Validação
-- `name`: de 2 a 120 caracteres, já sem espaços nas pontas.
+- `name` (produto e categoria): de 2 a 120 caracteres, já sem espaços nas pontas, com pelo menos um caractere visível (só espaços Unicode, U+200B e afins é 400).
+- **Caracteres de controle:** C0 (U+0000 a U+001F) e DEL (U+007F) dão 400 `VALIDATION` em nome, descrição, specs, nome de categoria e texto alternativo. A descrição aceita só `\n` e `\t`.
 - `description`: até 2000 caracteres. Vazio vira `null`.
 - `specs`: até 20 itens, cada um com até 160 caracteres. Itens vazios são descartados; lista vazia vira `null`.
 - `categoryId`: precisa existir. Também aceita `null`.
 - `sortOrder`: inteiro de 0 a 9999.
-- `image_alt`: até 200 caracteres. Se vier vazio, usa o nome do produto.
+- `image_alt`: até 200 caracteres. Se vier vazio, grava `NULL` e o JSON usa o nome atual do produto (o alt padrão acompanha renomeações). Uma migração idempotente na inicialização zera `image_alt` quando ele é igual ao nome.
 - O slug é gerado do nome, sem acentos. Se já existir, recebe sufixo `-2`, `-3` e assim por diante.
 - **Imagem:**
   - Até 4 MB depois de decodificada.
@@ -117,7 +120,7 @@ Erro (todas as rotas): HTTP 4xx/5xx com `{ "error": { "code": "VALIDATION|NOT_FO
   - `/` responde com `public/index.html`.
   - `/admin` e `/admin/` respondem com `public/admin/index.html`.
   - Não há SPA fallback.
-- Proteção contra path traversal, Content-Type correto e `Cache-Control` (`/uploads` e `/assets` com cache longo; HTML com `no-cache`).
+- Proteção contra path traversal (caminhos com `:` dão 404, por causa dos streams alternativos do NTFS como `/index.html::$DATA`), Content-Type correto e `Cache-Control` (`/uploads` e `/assets` com cache longo; HTML com `no-cache`).
 - Cabeçalhos de segurança em todas as respostas:
   - `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`.
   - CSP: `default-src 'self'; img-src 'self' data:; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self' https://wa.me; frame-ancestors 'none'`.
@@ -125,7 +128,7 @@ Erro (todas as rotas): HTTP 4xx/5xx com `{ "error": { "code": "VALIDATION|NOT_FO
 - Logs sem senhas e sem tokens.
 
 ## Frontend público × API
-- `public/js/main.js` carrega `GET /api/products` e `GET /api/categories`. Se a requisição falhar (por exemplo em `file://` ou com o servidor fora do ar), usa `window.JAMPA_PRODUCTS` de `products.js`, convertido para o mesmo formato.
+- `public/js/main.js` carrega `GET /api/products` e `GET /api/categories`. Se a requisição falhar (por exemplo em `file://` ou com o servidor fora do ar), usa `window.JAMPA_PRODUCTS` de `products.js`, convertido para o mesmo formato. Se só `/api/categories` falhar, os produtos da API são mantidos e as categorias saem dos próprios produtos.
 - A busca e os filtros podem ser feitos no cliente, sobre a lista carregada.
 - Em todo clique num link `wa.me`, `navigator.sendBeacon('/api/events', JSON.stringify({type:'whatsapp_click', context, productId}))`, de forma silenciosa e só quando o site é servido por http(s).
 - Os links de WhatsApp continuam sendo `https://wa.me/5583987030318?text=<encodeURIComponent>`.

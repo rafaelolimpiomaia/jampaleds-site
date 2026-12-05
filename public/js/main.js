@@ -104,6 +104,11 @@
     return typeof value === "string" && value.trim() !== "";
   }
 
+  /* Preço exibível: inteiro em centavos maior que zero. Preço 0 é tratado como "sem preço". */
+  function hasPrice(cents) {
+    return Number.isInteger(cents) && cents > 0;
+  }
+
   /* ---------- Links e textos estáticos ---------- */
 
   function initStaticLinks() {
@@ -236,13 +241,20 @@
     const place = form.querySelector("#finder-local");
     if (!model || !year || !place) return;
 
+    /* Ano máximo: o ano atual + 1 (modelo do ano seguinte já à venda). */
+    const minYear = 1950;
+    const maxYear = new Date().getFullYear() + 1;
+    year.max = String(maxYear);
+    const yearError = document.getElementById(year.getAttribute("aria-describedby"));
+    if (yearError) yearError.textContent = "Informe um ano entre " + minYear + " e " + maxYear + ".";
+
     const fields = [
       { input: model, valid: function (value) { return value.trim().length >= 2; } },
       {
         input: year,
         valid: function (value) {
           const n = Number(value);
-          return /^\d{4}$/.test(value.trim()) && n >= 1950 && n <= 2027;
+          return /^\d{4}$/.test(value.trim()) && n >= minYear && n <= maxYear;
         }
       },
       { input: place, valid: function (value) { return value !== ""; } }
@@ -353,7 +365,7 @@
       body.append(el("p", { class: "product-category", text: product.category.name }));
     }
     body.append(el("h3", { class: featured ? "product-name product-name--lg" : "product-name", text: product.name }));
-    if (Number.isInteger(product.priceCents) && product.priceCents >= 0) {
+    if (hasPrice(product.priceCents)) {
       body.append(el("p", {
         class: featured ? "product-price product-price--lg" : "product-price",
         text: priceFormat.format(product.priceCents / 100)
@@ -513,14 +525,21 @@
       });
   }
 
+  /* Categorias são auxiliares: se /api/categories falhar, o catálogo segue e as
+     categorias saem dos próprios produtos (categoriesOf, em show). */
   function fetchCatalog() {
-    return Promise.all([getJson("/api/products"), getJson("/api/categories")]).then(function (data) {
+    const categoriesRequest = getJson("/api/categories").then(function (data) {
+      return data && Array.isArray(data.categories) ? data.categories : null;
+    }, function () {
+      return null;
+    });
+    return Promise.all([getJson("/api/products"), categoriesRequest]).then(function (data) {
       const products = data[0] && Array.isArray(data[0].products) ? data[0].products : null;
-      const categories = data[1] && Array.isArray(data[1].categories) ? data[1].categories : null;
-      if (!products || !categories) throw new Error("Resposta inesperada da API");
+      const categories = data[1];
+      if (!products) throw new Error("Resposta inesperada da API");
       return {
         products: products.filter(function (p) { return p && hasText(p.name); }),
-        categories: categories.filter(function (c) { return c && hasText(c.slug) && hasText(c.name); })
+        categories: categories ? categories.filter(function (c) { return c && hasText(c.slug) && hasText(c.name); }) : null
       };
     });
   }
@@ -810,9 +829,7 @@
 
   function renderAboutStats(box, products, categories) {
     const stats = [];
-    const prices = products.map(function (p) { return p.priceCents; }).filter(function (c) {
-      return Number.isInteger(c) && c >= 0;
-    });
+    const prices = products.map(function (p) { return p.priceCents; }).filter(hasPrice);
     const lumens = maxLumens(products);
     const count = function (n) { return intFormat.format(n); };
 
@@ -860,7 +877,7 @@
       }, [
         el("span", { class: "about-road__media" }, [img]),
         el("span", { class: "about-road__name", text: p.name }),
-        Number.isInteger(p.priceCents) ? el("span", { class: "about-road__price", text: priceFormat.format(p.priceCents / 100) }) : null
+        hasPrice(p.priceCents) ? el("span", { class: "about-road__price", text: priceFormat.format(p.priceCents / 100) }) : null
       ]);
       link.addEventListener("click", function () {
         if (window.JampaCatalog && window.JampaCatalog.search) window.JampaCatalog.search(p.name);

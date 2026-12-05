@@ -61,6 +61,27 @@ export function normalizeText(value) {
   return String(value).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 }
 
+/**
+ * Chave de ordenação por nome, na ordem do português (Água, Alfa, bola, Écran, Zebra):
+ * o nome sem acento e em minúsculas, e depois o nome com acento para desempatar.
+ */
+export function sortKey(value) {
+  if (value == null) return '';
+  // Mesma ordem do localeCompare('pt-BR') usado no painel.
+  return normalizeText(value) + '\u0000' + String(value).normalize('NFD').toLowerCase();
+}
+
+/** Texto pesquisável das specs (JSON array de strings): os itens separados por espaço. */
+export function specsText(raw) {
+  if (!raw) return '';
+  try {
+    const list = JSON.parse(raw);
+    return Array.isArray(list) ? list.map(String).join(' ') : '';
+  } catch {
+    return '';
+  }
+}
+
 export function nowIso() {
   return new Date().toISOString();
 }
@@ -72,6 +93,8 @@ function migrate(db) {
   // Referência do item no catálogo importado (n). ALTER TABLE não aceita UNIQUE: vai num índice.
   if (!columns.includes('source_ref')) db.exec('ALTER TABLE products ADD COLUMN source_ref TEXT NULL');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_products_source_ref ON products(source_ref)');
+  // Alt igual ao nome vira NULL: o JSON usa o nome atual como alt padrão (acompanha renomeações).
+  db.exec('UPDATE products SET image_alt = NULL WHERE image_alt = name');
 }
 
 export function openDatabase(dbPath = getDbPath()) {
@@ -84,6 +107,9 @@ export function openDatabase(dbPath = getDbPath()) {
   migrate(db);
   // Função usada nas buscas sem acento: jl_norm(texto).
   db.function('jl_norm', { deterministic: true }, (value) => normalizeText(value));
+  // Ordenação por nome que respeita acentos (ver sortKey) e texto das specs para a busca.
+  db.function('jl_sortkey', { deterministic: true }, (value) => sortKey(value));
+  db.function('jl_specs', { deterministic: true }, (value) => specsText(value));
   return db;
 }
 

@@ -23,13 +23,22 @@ function validationError(fields) {
   return new HttpError('VALIDATION', 'Verifique os campos informados.', { fields });
 }
 
+// Caracteres de controle C0 e DEL (o SQLite trunca o texto no NUL). A descrição aceita \n e \t.
+const CONTROL_RE = /[\u0000-\u001f\u007f]/;
+const CONTROL_EXCEPT_LINES_RE = /[\u0000-\u0008\u000b-\u001f\u007f]/;
+const CONTROL_MESSAGE = 'Remova os caracteres de controle (invisíveis) do texto.';
+// Caractere visível: não é espaço/separador, controle, formatação (U+200B...), marca solta nem "preenchimento".
+const VISIBLE_RE = /[^\s\p{Z}\p{Cc}\p{Cf}\p{M}\u115f\u1160\u2800\u3164\uffa0]/u;
+
 function readName(value, fields) {
   if (typeof value !== 'string') {
     fields.name = 'Informe o nome.';
     return undefined;
   }
   const name = value.trim();
-  if (name.length < 2 || name.length > 120) fields.name = 'O nome deve ter de 2 a 120 caracteres.';
+  if (CONTROL_RE.test(name)) fields.name = CONTROL_MESSAGE;
+  else if (!VISIBLE_RE.test(name)) fields.name = 'O nome precisa ter pelo menos um caractere visível.';
+  else if (name.length < 2 || name.length > 120) fields.name = 'O nome deve ter de 2 a 120 caracteres.';
   return name;
 }
 
@@ -79,9 +88,11 @@ export function validateProduct(db, body, { partial = false } = {}) {
   } else if (!partial) out.categoryId = null;
 
   if (has(body, 'description')) {
-    const d = body.description;
+    // CRLF/CR de clientes Windows vira LF antes da validação.
+    const d = typeof body.description === 'string' ? body.description.replace(/\r\n?/g, '\n') : body.description;
     if (d === null) out.description = null;
     else if (typeof d !== 'string') fields.description = 'Descrição inválida.';
+    else if (CONTROL_EXCEPT_LINES_RE.test(d)) fields.description = CONTROL_MESSAGE;
     else if (d.trim().length > 2000) fields.description = 'A descrição deve ter até 2000 caracteres.';
     else out.description = d.trim() || null;
   } else if (!partial) out.description = null;
@@ -93,7 +104,8 @@ export function validateProduct(db, body, { partial = false } = {}) {
       fields.specs = 'As especificações devem ser uma lista de textos.';
     } else {
       const items = s.map((item) => item.trim()).filter(Boolean);
-      if (items.length > 20) fields.specs = 'Use no máximo 20 especificações.';
+      if (items.some((item) => CONTROL_RE.test(item))) fields.specs = CONTROL_MESSAGE;
+      else if (items.length > 20) fields.specs = 'Use no máximo 20 especificações.';
       else if (items.some((item) => item.length > 160)) fields.specs = 'Cada especificação deve ter até 160 caracteres.';
       else out.specs = items.length ? JSON.stringify(items) : null;
     }
@@ -125,6 +137,7 @@ export function validateImageAlt(value, field = 'alt') {
   if (value === undefined || value === null) return '';
   if (typeof value !== 'string') throw validationError({ [field]: 'Texto alternativo inválido.' });
   const alt = value.trim();
+  if (CONTROL_RE.test(alt)) throw validationError({ [field]: CONTROL_MESSAGE });
   if (alt.length > 200) throw validationError({ [field]: 'O texto alternativo deve ter até 200 caracteres.' });
   return alt;
 }
@@ -132,7 +145,7 @@ export function validateImageAlt(value, field = 'alt') {
 const PRODUCT_SELECT = `
   SELECT p.*, c.name AS category_name, c.slug AS category_slug
     FROM products p LEFT JOIN categories c ON c.id = p.category_id`;
-const PRODUCT_ORDER = 'ORDER BY p.featured DESC, p.sort_order, p.name COLLATE NOCASE, p.id';
+const PRODUCT_ORDER = 'ORDER BY p.featured DESC, p.sort_order, jl_sortkey(p.name), p.id';
 
 function parseSpecs(raw) {
   if (!raw) return null;
@@ -197,7 +210,7 @@ export function listProducts(db, { status = 'active', category = '', q = '', all
   }
   const term = normalizeText(String(q || '').trim()).slice(0, 200);
   if (term) {
-    where.push(`jl_norm(p.name || ' ' || COALESCE(p.description, '') || ' ' || COALESCE(p.specs, '') || ' ' || COALESCE(c.name, '')) LIKE ? ESCAPE '\\'`);
+    where.push(`jl_norm(p.name || ' ' || COALESCE(p.description, '') || ' ' || jl_specs(p.specs) || ' ' || COALESCE(c.name, '')) LIKE ? ESCAPE '\\'`);
     params.push(`%${escapeLike(term)}%`);
   }
   const sql = `${PRODUCT_SELECT} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ${PRODUCT_ORDER}`;
@@ -210,21 +223,25 @@ const CATEGORY_SELECT = `
          COALESCE(SUM(p.active), 0) AS active_count
     FROM categories c LEFT JOIN products p ON p.category_id = c.id`;
 
-function serializeCategory(row) {
+function serializeCategory(row, { activeOnly = false } = {}) {
   return {
     id: row.id,
     name: row.name,
     slug: row.slug,
     sortOrder: row.sort_order,
-    productCount: row.product_count,
+    productCount: activeOnly ? row.active_count : row.product_count,
     activeProductCount: row.active_count,
   };
 }
 
+/**
+ * Lista categorias. `onlyWithActive` (API pública) devolve só as que têm produto ativo
+ * e conta só os ativos em `productCount`, para não revelar produtos inativos.
+ */
 export function listCategories(db, { onlyWithActive = false } = {}) {
   const having = onlyWithActive ? 'HAVING COALESCE(SUM(p.active), 0) > 0' : '';
-  return db.prepare(`${CATEGORY_SELECT} GROUP BY c.id ${having} ORDER BY c.sort_order, c.name COLLATE NOCASE`)
-    .all().map(serializeCategory);
+  return db.prepare(`${CATEGORY_SELECT} GROUP BY c.id ${having} ORDER BY c.sort_order, jl_sortkey(c.name), c.id`)
+    .all().map((row) => serializeCategory(row, { activeOnly: onlyWithActive }));
 }
 
 export function getCategory(db, id) {
@@ -235,8 +252,9 @@ export function getCategory(db, id) {
 
 // ---- Escrita (usada pela API do painel e pelo importador do catálogo) ----
 
+/** Recusa nome igual ao de outra categoria, ignorando acentos e maiúsculas ("Faróis" = "FAROIS"). */
 export function assertCategoryNameFree(db, name, excludeId = null) {
-  const clash = db.prepare('SELECT id FROM categories WHERE lower(name) = lower(?) AND id IS NOT ?').get(name, excludeId);
+  const clash = db.prepare('SELECT id FROM categories WHERE jl_norm(name) = ? AND id IS NOT ?').get(normalizeText(name), excludeId);
   if (clash) throw new HttpError('CONFLICT', 'Já existe uma categoria com esse nome.');
 }
 
@@ -308,13 +326,14 @@ export function updateProduct(db, id, data) {
 
 /**
  * Grava a imagem (buffer já validado por validateImageBuffer) com nome gerado no servidor
- * e aponta o produto para ela. Devolve { relPath, oldPath }; quem chama apaga o arquivo antigo.
+ * e aponta o produto para ela. Sem `alt`, grava NULL e o JSON usa o nome atual do produto.
+ * Devolve { relPath, oldPath }; quem chama apaga o arquivo antigo.
  */
 export function replaceProductImage(db, uploadsDir, row, buf, ext, alt) {
   const relPath = saveProductImage(uploadsDir, row.id, buf, ext);
   try {
     db.prepare('UPDATE products SET image_path = ?, image_alt = ?, updated_at = ? WHERE id = ?')
-      .run(relPath, alt || row.name, nowIso(), row.id);
+      .run(relPath, alt || null, nowIso(), row.id);
   } catch (err) {
     deleteImageFile(uploadsDir, relPath);
     throw err;

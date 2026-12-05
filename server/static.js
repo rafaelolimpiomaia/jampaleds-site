@@ -56,7 +56,8 @@ function resolvePublicFile(pathname, uploadsDir) {
   } catch {
     return null;
   }
-  if (decoded.includes('\0') || decoded.includes('\\')) return null;
+  // ":" abriria streams alternativos do NTFS no Windows (/index.html::$DATA).
+  if (decoded.includes('\0') || decoded.includes('\\') || decoded.includes(':')) return null;
   if (decoded === '/') decoded = '/index.html';
   else if (decoded === '/admin' || decoded === '/admin/') decoded = '/admin/index.html';
   const segments = decoded.split('/').filter(Boolean);

@@ -39,7 +39,13 @@ export function createAppServer({ db = getDb(), uploadsDir = getUploadsDir() } =
     try {
       if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
         const match = router.match(req.method === 'HEAD' ? 'GET' : req.method, url.pathname);
-        if (!match) throw new HttpError('NOT_FOUND', 'Rota não encontrada.');
+        if (!match) {
+          const allowed = router.allowedMethods(url.pathname);
+          if (allowed.length) {
+            throw new HttpError('METHOD_NOT_ALLOWED', 'Método não permitido nesta rota.', { headers: { Allow: allowed.join(', ') } });
+          }
+          throw new HttpError('NOT_FOUND', 'Rota não encontrada.');
+        }
         await match.handler(req, res, { db, url, uploadsDir, params: match.params });
       } else {
         serveStatic(req, res, url.pathname, { uploadsDir });

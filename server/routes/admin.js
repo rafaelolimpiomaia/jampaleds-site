@@ -107,7 +107,8 @@ export function registerAdminRoutes(router) {
           fields: { imageAlt: 'Envie uma imagem antes de definir o texto alternativo.' },
         });
       }
-      data.imageAlt = alt || data.name || row.name;
+      // Vazio grava NULL: o alt passa a acompanhar o nome do produto.
+      data.imageAlt = alt || null;
     }
     updateProduct(db, id, data);
     sendJson(res, 200, getProduct(db, id));

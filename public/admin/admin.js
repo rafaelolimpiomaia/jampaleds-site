@@ -449,7 +449,8 @@
   function parseHash() {
     const raw = location.hash.replace(/^#\/?/, '');
     const [path, query = ''] = raw.split('?');
-    return { path: ROUTES[path] ? path : 'painel', params: new URLSearchParams(query) };
+    // Object.hasOwn: "#/constructor" ou "#/__proto__" não podem casar com propriedades herdadas.
+    return { path: Object.hasOwn(ROUTES, path) ? path : 'painel', params: new URLSearchParams(query) };
   }
 
   function onRoute() {

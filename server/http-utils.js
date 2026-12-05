@@ -6,6 +6,7 @@ const STATUS_BY_CODE = {
   UNAUTHORIZED: 401,
   FORBIDDEN: 403,
   NOT_FOUND: 404,
+  METHOD_NOT_ALLOWED: 405,
   CONFLICT: 409,
   PAYLOAD_TOO_LARGE: 413,
   UNSUPPORTED_MEDIA: 415,
@@ -196,12 +197,10 @@ export function assertSameOrigin(req) {
   }
 }
 
-/** Converte um parâmetro de rota em id inteiro positivo; senão, 404. */
+/** Converte um parâmetro de rota em id inteiro positivo, só na forma canônica (sem zero à esquerda); senão, 404. */
 export function parseId(value, message = 'Registro não encontrado.') {
-  if (!/^\d{1,15}$/.test(value)) throw new HttpError('NOT_FOUND', message);
-  const id = Number(value);
-  if (id < 1) throw new HttpError('NOT_FOUND', message);
-  return id;
+  if (!/^[1-9]\d{0,14}$/.test(value)) throw new HttpError('NOT_FOUND', message);
+  return Number(value);
 }
 
 /** Roteador mínimo: padrões como '/api/admin/products/:id'. */
@@ -219,19 +218,33 @@ export class Router {
   match(method, pathname) {
     const segments = pathname.split('/').filter(Boolean);
     for (const route of this.routes) {
-      if (route.method !== method || route.parts.length !== segments.length) continue;
-      const params = {};
-      let ok = true;
-      for (let i = 0; i < segments.length; i++) {
-        const part = route.parts[i];
-        if (part.startsWith(':')) params[part.slice(1)] = segments[i];
-        else if (part !== segments[i]) {
-          ok = false;
-          break;
-        }
-      }
-      if (ok) return { handler: route.handler, params };
+      if (route.method !== method) continue;
+      const params = matchParts(route.parts, segments);
+      if (params) return { handler: route.handler, params };
     }
     return null;
   }
+
+  /** Métodos aceitos no caminho (para o 405 com Allow); GET implica HEAD. Vazio se o caminho não existe. */
+  allowedMethods(pathname) {
+    const segments = pathname.split('/').filter(Boolean);
+    const methods = new Set();
+    for (const route of this.routes) {
+      if (!matchParts(route.parts, segments)) continue;
+      methods.add(route.method);
+      if (route.method === 'GET') methods.add('HEAD');
+    }
+    return [...methods];
+  }
+}
+
+function matchParts(parts, segments) {
+  if (parts.length !== segments.length) return null;
+  const params = {};
+  for (let i = 0; i < segments.length; i++) {
+    const part = parts[i];
+    if (part.startsWith(':')) params[part.slice(1)] = segments[i];
+    else if (part !== segments[i]) return null;
+  }
+  return params;
 }

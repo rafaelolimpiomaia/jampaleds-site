@@ -59,7 +59,7 @@ function load(products, configPatch) {
   t("slogan no header e no footer", [...d.querySelectorAll(".brand-tag")].map((e) => e.textContent).join("|") === "Iluminação automotiva|Iluminação automotiva");
   t("sem bolinhas decorativas (fita LED, pontos dos rótulos, halo do logo)", !d.querySelector(".led-strip,.k-label__dot,.brand-halo,.brand-dot,.hero-place,.final-cta__glow"));
   t("hero: foto com fetchpriority e sem tinta enquanto nao carrega", d.querySelector('[data-hero-photo] img[fetchpriority="high"][srcset]') !== null && !d.querySelector("[data-hero]").classList.contains("has-photo") && !!d.querySelector('link[rel="preload"][as="image"][imagesrcset]'));
-  t("faixa de confianca com 4 fatos", d.querySelectorAll(".trust li").length === 4);
+  t("sem faixa de confianca", !d.querySelector(".trust"));
   // encontre o LED do seu veiculo
   {
     const form = d.querySelector("[data-finder]");

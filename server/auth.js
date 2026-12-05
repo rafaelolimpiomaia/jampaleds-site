@@ -29,10 +29,10 @@ export async function verifyPassword(password, stored) {
   return crypto.timingSafeEqual(actual, expected);
 }
 
-// Hash fictício para gastar o mesmo tempo quando o usuário não existe.
-let dummyHash = null;
-async function getDummyHash() {
-  dummyHash ??= await hashPassword(crypto.randomBytes(16).toString('hex'));
+// Hash fictício para gastar o mesmo tempo quando o usuário não existe. É calculado ao carregar
+// o módulo, para que o primeiro login com usuário inexistente não demore mais que os outros.
+const dummyHash = hashPassword(crypto.randomBytes(16).toString('hex'));
+function getDummyHash() {
   return dummyHash;
 }
 

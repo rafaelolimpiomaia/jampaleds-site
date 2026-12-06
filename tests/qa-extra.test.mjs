@@ -447,7 +447,7 @@ describe('site: catálogo, busca, filtros e WhatsApp', () => {
     const tg = d.querySelector('[data-nav-toggle]');
     tg.click();
     assert.equal(tg.getAttribute('aria-expanded'), 'true');
-    assert.equal(d.activeElement.getAttribute('href'), '#sobre');
+    assert.equal(d.activeElement.getAttribute('href'), '#catalogo');
     d.querySelector('[data-nav] a[href="#faq"]').click();
     assert.equal(tg.getAttribute('aria-expanded'), 'false');
     assert.equal(d.body.classList.contains('menu-open'), false);

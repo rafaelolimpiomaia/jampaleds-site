@@ -34,6 +34,21 @@ export function trustedProxyHops() {
   return Number.isInteger(hops) && hops > 0 ? Math.min(hops, 10) : 0;
 }
 
+/**
+ * Endereço público do site, sem barra no fim (ex.: https://jampaleds.com.br), usado nos links de pedido
+ * e na prévia do WhatsApp. Vem de PUBLIC_URL; sem ele, do Host da requisição (http, ou https atrás
+ * de proxy confiável que informe X-Forwarded-Proto).
+ */
+export function getPublicUrl(req) {
+  const configured = String(process.env.PUBLIC_URL || '').trim().replace(/\/+$/, '');
+  if (/^https?:\/\/[^\s/]+$/i.test(configured)) return configured;
+  const host = String(req?.headers?.host || '').toLowerCase();
+  if (!/^[a-z0-9.-]+(:\d{1,5})?$|^\[[0-9a-f:]+\](:\d{1,5})?$/.test(host)) return '';
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',').pop().trim().toLowerCase();
+  const proto = trustedProxyHops() && forwardedProto === 'https' ? 'https' : isProduction() ? 'https' : 'http';
+  return `${proto}://${host}`;
+}
+
 export function isProduction() {
   return process.env.NODE_ENV === 'production';
 }

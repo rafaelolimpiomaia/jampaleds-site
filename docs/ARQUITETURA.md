@@ -209,3 +209,31 @@ review_images(id INTEGER PRIMARY KEY, review_id INTEGER NOT NULL REFERENCES revi
 ### Painel
 - Nova rota `#/avaliacoes` no menu, com a lista: nome, estrelas, produto, comentário, miniaturas e data. Cada item tem o botão **Excluir**, que pede confirmação (`<dialog>`) e chama `DELETE`.
 - O dashboard ganha um indicador de avaliações: total, média e últimos 7 dias.
+
+## Carrinho de compras (adicionado em 2026-12-06, pedido do cliente)
+
+O cliente monta o carrinho ("Minha lista de pedido") no catálogo, informa só o nome (sem login) e toca em "Enviar pedido no WhatsApp". O carrinho é salvo e o WhatsApp da loja abre com o cumprimento, o número do pedido no mês e o link `/carrinho/<id>-<code>`.
+
+### Banco
+- `carts`: `id`, `code` (10 caracteres aleatórios, alfabeto sem letras ambíguas), `customer_name`, `month_key` ("AAAA-MM", horário de Brasília), `month_seq` (número do pedido no mês, recomeça em 1 a cada mês; único com `month_key`), `total_cents`, `created_at`.
+- `cart_items`: `cart_id` (CASCADE), `position` (ordem do carrinho), `product_id` (SET NULL), `product_name` e `price_cents` do momento do envio, `qty` (1 a 99).
+- Lógica em `server/carts.js`.
+
+### API pública
+- `POST /api/carts` `{ name, website, items: [{ productId, qty }] }` → 201 `{ cart: { number, ref, url } }`.
+  - Exige `Origin` igual ao host. Honeypot `website`.
+  - Nome: mesmas regras de `readName`, até 60 caracteres (espaços repetidos viram um só).
+  - Até 60 itens; repetidos são somados (máx. 99). Produto precisa existir e estar ativo. Nome e preço vêm do banco; o preço enviado pelo navegador é ignorado.
+  - Limites por IP: 5 carrinhos a cada 10 minutos e 30 por dia; 20 respostas 4xx em 10 minutos bloqueiam com 429 antes de ler o corpo.
+
+### Página do carrinho
+- `GET /carrinho/<id>-<code>` é montada no servidor (`server/cart-page.js`), sem JavaScript, para o WhatsApp ler `og:title` e `og:image` (foto do primeiro produto).
+- Título "Carrinho de compras de {nome}" e "Pedido № N". Os produtos usam o mesmo card do catálogo (`product-card`: foto, selos de lúmens, categoria, nome, preço), com quantidade, valor unitário e subtotal; no fim, o total.
+- Foto e categoria vêm do catálogo atual; nome e preço, do momento do envio.
+- Código errado: 404 (comparação em tempo constante). `Cache-Control: no-store`, `noindex`. Estilos próprios em `public/css/carrinho.css`.
+- O endereço absoluto vem de `PUBLIC_URL` (`.env`); sem ele, do `Host` da requisição.
+
+### Site
+- O carrinho fica no `localStorage` (`jampaleds:pedido`); o nome é lembrado em `jampaleds:cliente`. Cada item mostra a foto do catálogo ao lado do nome.
+- No envio, o site abre a janela no toque (evita bloqueio de pop-up), faz o `POST` e leva a janela para `wa.me` com `messages.orderLink`. Sem servidor (`file://`), usa `messages.order` (lista em texto com o link de cada foto).
+- Não há tela de carrinhos no painel: a loja abre pelo link recebido no WhatsApp.

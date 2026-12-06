@@ -305,6 +305,454 @@
     });
   }
 
+  /* ---------- Lista de pedido ---------- */
+  /* O cliente junta produtos do catálogo e envia tudo numa mensagem só pelo WhatsApp.
+     A lista fica no localStorage do navegador; nada vai para o servidor. */
+
+  const ORDER_KEY = "jampaleds:pedido";
+  const ORDER_MAX_QTY = 99;
+  const ORDER_MAX_ITEMS = 60;
+  const CUSTOMER_KEY = "jampaleds:cliente";
+
+  function orderKey(product) {
+    return typeof product.id === "number" ? "id:" + product.id : "nome:" + normalize(product.name);
+  }
+
+  /* Só caminhos de foto do próprio site (/uploads/...), nunca endereços externos. */
+  function orderImage(path) {
+    return typeof path === "string" && path.length <= 300 && /^\/uploads\/[\w./-]+$/.test(path) && path.indexOf("..") === -1 ? path : null;
+  }
+
+  function productImage(product) {
+    return product.image ? orderImage(product.image.url) : null;
+  }
+
+  function createOrder() {
+    const dialog = document.querySelector("[data-order-dialog]");
+    const fab = document.querySelector("[data-order-fab]");
+    const enabled = !!(dialog && fab);
+    const painters = new WeakMap();
+    let items = enabled ? loadItems() : [];
+    let done = null; /* { number, link } do último pedido enviado */
+    let sending = false;
+
+    function validItem(item) {
+      return item && typeof item.key === "string" && item.key.length <= 220 &&
+        hasText(item.name) && item.name.length <= 200 &&
+        (item.priceCents === null || hasPrice(item.priceCents)) &&
+        (item.imageUrl === null || item.imageUrl === undefined || orderImage(item.imageUrl) === item.imageUrl) &&
+        Number.isInteger(item.qty) && item.qty >= 1 && item.qty <= ORDER_MAX_QTY;
+    }
+
+    function loadItems() {
+      try {
+        const data = JSON.parse(window.localStorage.getItem(ORDER_KEY) || "[]");
+        return Array.isArray(data) ? data.filter(validItem).slice(0, ORDER_MAX_ITEMS) : [];
+      } catch (error) {
+        return [];
+      }
+    }
+
+    function saveItems() {
+      try {
+        window.localStorage.setItem(ORDER_KEY, JSON.stringify(items));
+      } catch (error) {
+        /* Sem localStorage (modo privado antigo): a lista vale só enquanto a página estiver aberta. */
+      }
+    }
+
+    function find(key) {
+      return items.find(function (item) { return item.key === key; }) || null;
+    }
+
+    function totalQty() {
+      return items.reduce(function (sum, item) { return sum + item.qty; }, 0);
+    }
+
+    function money(cents) {
+      return priceFormat.format(cents / 100);
+    }
+
+    /* Endereço público da foto: siteUrl (config.js) quando definido, senão o endereço atual do site. */
+    function photoLink(path) {
+      const base = hasText(CFG.siteUrl) ? CFG.siteUrl.trim().replace(/\/+$/, "") : (isHttp ? location.origin : "");
+      return base ? base + path : "";
+    }
+
+    /* O botão abre direto o WhatsApp (wa.me), que só aceita texto: cada item vai numerado,
+       na ordem da lista, com o link da foto do catálogo logo embaixo. */
+    function message() {
+      const lines = items.map(function (item, index) {
+        let line = (index + 1) + ") " + item.qty + "x " + item.name;
+        if (hasPrice(item.priceCents)) line += " — " + money(item.priceCents) + (item.qty > 1 ? " cada" : "");
+        const link = item.imageUrl ? photoLink(item.imageUrl) : "";
+        if (link) line += "\n   Foto: " + link;
+        return line;
+      });
+      const priced = items.filter(function (item) { return hasPrice(item.priceCents); });
+      const total = priced.reduce(function (sum, item) { return sum + item.priceCents * item.qty; }, 0);
+      let totalText = "";
+      if (total > 0) {
+        totalText = "Total estimado: " + money(total) + (priced.length < items.length ? " (sem os itens sem preço)" : "") + "\n";
+      }
+      const template = hasText(MSG.order) ? MSG.order : "Olá! Quero fazer este pedido:\n\n{ITENS}\n{TOTAL}\nModelo/ano do veículo: ";
+      return { text: fill(template, { ITENS: lines.join("\n") + "\n", TOTAL: totalText }), total: total };
+    }
+
+    function announce(text) {
+      const status = dialog.querySelector("[data-order-status]");
+      if (status) status.textContent = text;
+    }
+
+    function qtyButton(item, delta) {
+      const label = delta > 0 ? "Aumentar quantidade de " + item.name : "Diminuir quantidade de " + item.name;
+      const button = el("button", {
+        type: "button",
+        class: "order-qty__btn",
+        "aria-label": label,
+        "data-order-act": delta > 0 ? "plus" : "minus",
+        "data-order-key": item.key,
+        disabled: delta > 0 && item.qty >= ORDER_MAX_QTY
+      }, [icon(delta > 0 ? "plus" : "minus")]);
+      button.addEventListener("click", function () { setQty(item.key, item.qty + delta); });
+      return button;
+    }
+
+    function renderDialog() {
+      const list = dialog.querySelector("[data-order-list]");
+      const active = document.activeElement;
+      const focusAct = active && list.contains(active) ? active.getAttribute("data-order-act") : null;
+      const focusKey = focusAct ? active.getAttribute("data-order-key") : null;
+
+      list.replaceChildren.apply(list, items.map(function (item) {
+        const remove = el("button", {
+          type: "button",
+          class: "order-item__remove",
+          "aria-label": "Remover " + item.name + " da lista",
+          "data-order-act": "remove",
+          "data-order-key": item.key
+        }, [icon("close")]);
+        remove.addEventListener("click", function () { setQty(item.key, 0); });
+        const thumb = item.imageUrl
+          ? el("img", { class: "order-item__img", src: item.imageUrl, alt: "", width: "64", height: "64", loading: "lazy", decoding: "async" })
+          : el("span", { class: "order-item__img order-item__img--empty", "aria-hidden": "true" });
+        return el("li", { class: "order-item" }, [
+          thumb,
+          el("div", { class: "order-item__info" }, [
+            el("p", { class: "order-item__name", text: item.name }),
+            el("p", { class: "order-item__price", text: hasPrice(item.priceCents) ? money(item.priceCents) + " cada" : "Preço a confirmar" })
+          ]),
+          el("div", { class: "order-qty", role: "group", "aria-label": "Quantidade de " + item.name }, [
+            qtyButton(item, -1),
+            el("span", { class: "order-qty__value", "aria-live": "off", text: String(item.qty) }),
+            qtyButton(item, 1)
+          ]),
+          remove
+        ]);
+      }));
+
+      const empty = !items.length;
+      if (!empty) done = null;
+      dialog.querySelector("[data-order-empty]").hidden = !empty || !!done;
+      list.hidden = empty;
+      dialog.querySelector("[data-order-form]").hidden = empty;
+      const donePanel = dialog.querySelector("[data-order-done]");
+      donePanel.hidden = !done;
+      if (done) {
+        donePanel.querySelector("[data-order-done-number]").textContent = String(done.number);
+        donePanel.querySelector("[data-order-done-link]").href = done.link;
+      }
+      const built = message();
+      const totalRow = dialog.querySelector("[data-order-total-row]");
+      totalRow.hidden = built.total <= 0;
+      dialog.querySelector("[data-order-total]").textContent = built.total > 0 ? money(built.total) : "";
+
+      if (focusAct) {
+        let target = list.querySelector('[data-order-act="' + focusAct + '"][data-order-key="' + (window.CSS && CSS.escape ? CSS.escape(focusKey) : focusKey) + '"]');
+        if (!target || target.disabled) target = empty ? dialog.querySelector("[data-order-close]") : list.querySelector("button:not([disabled])");
+        if (target) target.focus();
+      }
+    }
+
+    function paintButtons() {
+      document.querySelectorAll("[data-order-add]").forEach(function (button) {
+        const paint = painters.get(button);
+        if (paint) paint();
+      });
+    }
+
+    function refresh() {
+      if (!enabled) return;
+      const qty = totalQty();
+      fab.hidden = qty === 0;
+      fab.querySelector("[data-order-count]").textContent = String(qty);
+      fab.setAttribute("aria-label", "Minha lista de pedido: " + qty + (qty === 1 ? " item" : " itens"));
+      renderDialog();
+      paintButtons();
+    }
+
+    function setQty(key, qty) {
+      const item = find(key);
+      if (!item) return;
+      if (qty < 1) {
+        items = items.filter(function (other) { return other !== item; });
+        announce(item.name + " removido da lista.");
+      } else {
+        item.qty = Math.min(qty, ORDER_MAX_QTY);
+        announce("Quantidade de " + item.name + ": " + item.qty + ".");
+      }
+      saveItems();
+      refresh();
+    }
+
+    function add(product) {
+      const key = orderKey(product);
+      const item = find(key);
+      if (item) {
+        item.qty = Math.min(item.qty + 1, ORDER_MAX_QTY);
+      } else {
+        if (items.length >= ORDER_MAX_ITEMS) return;
+        items.push({ key: key, name: product.name, priceCents: hasPrice(product.priceCents) ? product.priceCents : null, imageUrl: productImage(product), qty: 1 });
+      }
+      saveItems();
+      refresh();
+    }
+
+    function open() {
+      renderDialog();
+      fillCustomer();
+      openDialog(dialog);
+    }
+
+    /* ----- Envio do pedido: salva no site e abre o WhatsApp com cumprimento + link ----- */
+
+    function loadCustomer() {
+      try {
+        const data = JSON.parse(window.localStorage.getItem(CUSTOMER_KEY) || "null");
+        return data && typeof data.name === "string" ? data : null;
+      } catch (error) {
+        return null;
+      }
+    }
+
+    function fillCustomer() {
+      const form = dialog.querySelector("[data-order-form]");
+      const saved = loadCustomer();
+      if (!saved) return;
+      if (!form.elements.name.value) form.elements.name.value = saved.name.slice(0, 60);
+    }
+
+    function setFieldError(input, text) {
+      const error = document.getElementById(input.id + "-erro");
+      if (error) {
+        error.textContent = text || "";
+        error.hidden = !text;
+      }
+      if (text) input.setAttribute("aria-invalid", "true");
+      else input.removeAttribute("aria-invalid");
+    }
+
+    function setFormError(text) {
+      const error = dialog.querySelector("[data-order-error]");
+      error.textContent = text || "";
+      error.hidden = !text;
+    }
+
+    /* Abre o WhatsApp na janela aberta no toque (evita bloqueio de pop-up); sem ela, na própria aba. */
+    function goToWhatsapp(win, link) {
+      if (win && !win.closed) win.location.href = link;
+      else window.location.href = link;
+    }
+
+    function track() {
+      if (!isHttp || !navigator.sendBeacon) return;
+      try {
+        navigator.sendBeacon("/api/events", JSON.stringify({ type: "whatsapp_click", context: "catalog", productId: null }));
+      } catch (error) {
+        /* O rastreamento nunca atrapalha o pedido. */
+      }
+    }
+
+    function finish(number, link) {
+      done = { number: number, link: link };
+      items = [];
+      saveItems();
+      refresh();
+      const panel = dialog.querySelector("[data-order-done]");
+      if (panel) panel.focus();
+    }
+
+    /* Sem a API (site aberto como arquivo) ou produto sem código: manda a lista em texto, com links das fotos. */
+    function sendAsText(win) {
+      goToWhatsapp(win, waLink(message().text));
+      track();
+    }
+
+    function submitOrder(event) {
+      event.preventDefault();
+      if (sending || !items.length) return;
+      const form = event.currentTarget;
+      const nameInput = form.elements.name;
+      const name = nameInput.value.trim().replace(/\s+/g, " ");
+      setFormError("");
+      setFieldError(nameInput, name.length >= 2 ? "" : "Informe seu nome.");
+      if (name.length < 2) return nameInput.focus();
+      try {
+        window.localStorage.setItem(CUSTOMER_KEY, JSON.stringify({ name: name }));
+      } catch (error) {
+        /* sem localStorage: só não lembra os dados */
+      }
+
+      const payloadItems = items.map(function (item) {
+        const m = /^id:(\d+)$/.exec(item.key);
+        return m ? { productId: Number(m[1]), qty: item.qty } : null;
+      });
+      const win = window.open("", "_blank");
+      if (win) {
+        try { win.opener = null; } catch (error) { /* ignora */ }
+      }
+      if (!isHttp || typeof window.fetch !== "function" || payloadItems.indexOf(null) !== -1) {
+        sendAsText(win);
+        return;
+      }
+
+      const sendButton = form.querySelector("[data-order-send]");
+      const label = sendButton.querySelector("span");
+      sending = true;
+      sendButton.disabled = true;
+      label.textContent = "Enviando pedido…";
+      window.fetch("/api/carts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ name: name, website: form.elements.website.value, items: payloadItems })
+      }).then(function (response) {
+        return response.json().catch(function () { return null; }).then(function (data) {
+          return { ok: response.ok, status: response.status, data: data };
+        });
+      }).then(function (result) {
+        const created = result.ok && result.data && result.data.cart;
+        if (created && hasText(created.url)) {
+          const template = hasText(MSG.orderLink) ? MSG.orderLink : "Olá, sou {NOME} e acabei de montar meu carrinho de compras no site da JampaLeds. Quero fechar a compra destes produtos.\n\nPedido № {NUMERO}\n{LINK}";
+          const link = waLink(fill(template, { NOME: name, NUMERO: String(created.number), LINK: created.url }));
+          goToWhatsapp(win, link);
+          track();
+          finish(created.number, link);
+          return;
+        }
+        if (win) win.close();
+        const error = result.data && result.data.error ? result.data.error : null;
+        const fields = error && error.fields ? error.fields : {};
+        if (fields.name) setFieldError(nameInput, fields.name);
+        if (fields.name) {
+          nameInput.focus();
+          return;
+        }
+        setFormError(error && hasText(error.message) && result.status !== 400
+          ? error.message
+          : (fields.items || "Não foi possível enviar o pedido agora. Tente de novo em instantes."));
+      }, function () {
+        if (win) win.close();
+        setFormError("Sem conexão com o site. Confira a internet e tente de novo.");
+      }).then(function () {
+        sending = false;
+        sendButton.disabled = false;
+        label.textContent = "Enviar pedido no WhatsApp";
+      });
+    }
+
+    /* Botão "Adicionar à lista" do card. Se o produto já está na lista, abre a lista. */
+    function button(product) {
+      if (!enabled) return null;
+      const key = orderKey(product);
+      const node = el("button", { type: "button", class: "btn btn--ghost btn--sm order-add", "data-order-add": key });
+      const live = el("span", { class: "sr-only", "aria-live": "polite" });
+      function paint() {
+        const inList = !!find(key);
+        node.classList.toggle("is-in", inList);
+        node.replaceChildren(icon(inList ? "check" : "plus"), el("span", { text: inList ? "Na lista · ver" : "Adicionar à lista" }));
+        node.setAttribute("aria-label", inList ? product.name + " está na lista. Ver lista" : "Adicionar " + product.name + " à lista");
+      }
+      painters.set(node, paint);
+      node.addEventListener("click", function () {
+        if (find(key)) {
+          open();
+        } else {
+          add(product);
+          live.textContent = product.name + " adicionado à lista.";
+          fab.classList.remove("is-bump");
+          void fab.offsetWidth; /* reinicia a animação */
+          fab.classList.add("is-bump");
+        }
+      });
+      paint();
+      return el("div", { class: "order-add-wrap" }, [node, live]);
+    }
+
+    /* Atualiza nome e preço com o catálogo da API e tira da lista o que não existe mais. */
+    function sync(products) {
+      if (!enabled || !Array.isArray(products) || !products.length) return;
+      const byKey = {};
+      products.forEach(function (p) { byKey[orderKey(p)] = p; });
+      const before = items.length;
+      items = items.filter(function (item) { return byKey[item.key]; }).map(function (item) {
+        const p = byKey[item.key];
+        return { key: item.key, name: p.name, priceCents: hasPrice(p.priceCents) ? p.priceCents : null, imageUrl: productImage(p), qty: item.qty };
+      });
+      if (items.length !== before) saveItems();
+      refresh();
+    }
+
+    if (enabled) {
+      fab.addEventListener("click", open);
+      dialog.addEventListener("click", function (event) {
+        if (event.target === dialog || event.target.closest("[data-order-close]")) closeDialog(dialog);
+      });
+      dialog.querySelector("[data-order-form]").addEventListener("submit", submitOrder);
+      dialog.querySelector("[data-order-clear]").addEventListener("click", function () {
+        items = [];
+        saveItems();
+        announce("Lista limpa.");
+        refresh();
+        const close = dialog.querySelector("[data-order-close]");
+        if (close) close.focus();
+      });
+      window.addEventListener("storage", function (event) {
+        if (event.key !== ORDER_KEY) return;
+        items = loadItems();
+        refresh();
+      });
+      refresh();
+    }
+
+    return { button: button, sync: sync, open: open };
+  }
+
+  const order = createOrder();
+
+  /* ---------- Foto ampliada do produto ---------- */
+
+  function openProductPhoto(product, url) {
+    const dialog = document.querySelector("[data-product-photo]");
+    if (!dialog || typeof dialog.showModal !== "function") return;
+    const img = dialog.querySelector("[data-product-photo-img]");
+    img.src = url;
+    img.alt = product.image && hasText(product.image.alt) ? product.image.alt : product.name;
+    dialog.querySelector("[data-product-photo-name]").textContent = product.name;
+    const price = dialog.querySelector("[data-product-photo-price]");
+    price.textContent = hasPrice(product.priceCents) ? priceFormat.format(product.priceCents / 100) : "";
+    price.hidden = !hasPrice(product.priceCents);
+    const desc = dialog.querySelector("[data-product-photo-desc]");
+    desc.textContent = hasText(product.description) ? product.description : "";
+    desc.hidden = !hasText(product.description);
+    if (!dialog.hasAttribute("data-ready")) {
+      dialog.setAttribute("data-ready", "");
+      dialog.addEventListener("click", function (event) {
+        if (event.target === dialog || event.target.closest("[data-photo-close]")) closeDialog(dialog);
+      });
+    }
+    openDialog(dialog);
+  }
+
   /* ---------- Catálogo ---------- */
 
   function initials(name) {
@@ -337,7 +785,7 @@
     return svg;
   }
 
-  function productMedia(product) {
+  function productMedia(product, zoomable) {
     const media = el("div", { class: "product-media" });
     if (product.image && hasText(product.image.url)) {
       media.classList.add("product-media--photo");
@@ -353,7 +801,19 @@
         media.classList.remove("product-media--photo");
         media.replaceChildren(placeholder(product));
       }, { once: true });
-      media.append(img);
+      /* Toque na foto (só no catálogo): abre ampliada, com nome, preço e descrição. */
+      if (!zoomable) {
+        media.append(img);
+        return media;
+      }
+      const zoom = el("button", { type: "button", class: "product-zoom", "aria-label": "Ampliar foto: " + product.name, "aria-haspopup": "dialog" }, [
+        img,
+        el("span", { class: "product-zoom__hint" }, [icon("zoom")])
+      ]);
+      zoom.addEventListener("click", function () {
+        openProductPhoto(product, img.currentSrc || img.src);
+      });
+      media.append(zoom);
     } else {
       media.append(placeholder(product));
     }
@@ -389,6 +849,8 @@
       "product",
       typeof product.id === "number" ? product.id : null
     ));
+    const add = order.button(product);
+    if (add) body.append(add);
     return body;
   }
 
@@ -417,7 +879,7 @@
   function mediaWithBadges(product) {
     const badges = productBadges(product.name);
     return el("div", { class: "product-card__media" }, [
-      productMedia(product),
+      productMedia(product, true),
       badges.length ? el("ul", { class: "product-badges", "aria-label": "Destaques técnicos" }, badges.map(function (badge) {
         return el("li", { text: badge });
       })) : null
@@ -721,6 +1183,7 @@
       if (status) status.textContent = "Carregando catálogo…";
       return fetchCatalog().then(function (data) {
         showAndPublish(data.products, data.categories);
+        order.sync(data.products);
       }, function () {
         render();
       });

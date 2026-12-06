@@ -65,6 +65,12 @@ window.JAMPA_CONFIG = {
     finalCta: "Olá! Quero trocar a iluminação do meu veículo e gostaria da ajuda da JampaLeds. Modelo/ano: ",
     floating: "Olá! Vim pelo site da JampaLeds.",
     product: "Olá! Encontrei o produto {NOME} no site da JampaLeds e gostaria de saber mais informações sobre ele.",
+    /* Lista de pedido: o pedido é salvo no site e a mensagem leva só o cumprimento e o link.
+       {NOME} = nome do cliente, {NUMERO} = número do pedido, {LINK} = endereço da página do carrinho. */
+    orderLink: "Olá, sou {NOME} e acabei de montar meu carrinho de compras no site da JampaLeds. Quero fechar a compra destes produtos.\n\nPedido № {NUMERO}\n{LINK}",
+    /* Reserva, usada só se o site estiver sem o servidor (aberto como arquivo):
+       {ITENS} é uma linha por produto com o link da foto; {TOTAL} é o total estimado. */
+    order:"Olá! Vim pelo site da JampaLeds e quero fazer este pedido:\n\n{ITENS}\n{TOTAL}\nModelo/ano do veículo: ",
     finder: "Olá! Quero saber qual LED serve no meu veículo: {TIPO} — {MODELO} {ANO} — {LOCAL}."
   },
 
@@ -76,7 +82,7 @@ window.JAMPA_CONFIG = {
   faq: [
     {
       question: "Vocês entregam?",
-      answer: null
+      answer: "Sim, a JampaLeds faz entrega. Consulte o prazo e o valor para o seu endereço pelo WhatsApp."
     },
     {
       question: "Quais as formas de pagamento?",
@@ -84,11 +90,11 @@ window.JAMPA_CONFIG = {
     },
     {
       question: "Os produtos têm garantia?",
-      answer: null
+      answer: "Sim. Os produtos têm garantia de 90 dias."
     },
     {
       question: "Fazem instalação?",
-      answer: null
+      answer: "Sim. A instalação é um serviço pago: consulte o valor para o seu veículo pelo WhatsApp."
     },
     {
       question: "O LED serve no meu carro ou moto?",

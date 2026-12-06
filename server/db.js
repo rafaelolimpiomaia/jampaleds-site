@@ -116,6 +116,36 @@ function migrate(db) {
     );
     CREATE INDEX IF NOT EXISTS idx_review_images_review ON review_images(review_id);
   `);
+  // Tabelas de uma versão de teste dos pedidos (com telefone), nunca publicada: saem se estiverem vazias.
+  const hasOldOrders = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'orders'").get();
+  if (hasOldOrders && db.prepare('SELECT COUNT(*) AS n FROM orders').get().n === 0) {
+    db.exec('DROP TABLE IF EXISTS order_items; DROP TABLE orders;');
+  }
+  // Carrinhos enviados pelo site (sem login, só o nome do cliente). code é a parte aleatória do link
+  // /carrinho/<id>-<code>; month_seq é o número do pedido no mês (month_key, "AAAA-MM", horário de Brasília).
+  // cart_items guarda nome e preço do momento do envio, na ordem do carrinho.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS carts (
+      id INTEGER PRIMARY KEY,
+      code TEXT NOT NULL,
+      customer_name TEXT NOT NULL,
+      month_key TEXT NOT NULL,
+      month_seq INTEGER NOT NULL,
+      total_cents INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      UNIQUE (month_key, month_seq)
+    );
+    CREATE TABLE IF NOT EXISTS cart_items (
+      id INTEGER PRIMARY KEY,
+      cart_id INTEGER NOT NULL REFERENCES carts(id) ON DELETE CASCADE,
+      position INTEGER NOT NULL,
+      product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+      product_name TEXT NOT NULL,
+      price_cents INTEGER,
+      qty INTEGER NOT NULL CHECK (qty BETWEEN 1 AND 99)
+    );
+    CREATE INDEX IF NOT EXISTS idx_cart_items_cart ON cart_items(cart_id);
+  `);
 }
 
 export function openDatabase(dbPath = getDbPath()) {

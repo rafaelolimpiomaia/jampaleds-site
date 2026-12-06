@@ -78,7 +78,8 @@ Novos produtos, fotos e preços também se cadastram pelo painel: [docs/ADMIN.md
 - `hours`: horário (texto ou lista de textos).
 - `instagram`: usuário, com ou sem `@`.
 - `email`: e-mail de contato.
-- `faq`: as respostas de entrega, pagamento, garantia e instalação estão `null` e aparecem como "Confirme pelo WhatsApp". Preencha `answer` quando a loja confirmar a política.
+- `faq`: entrega, garantia (90 dias) e instalação (serviço pago) já têm resposta confirmada pela loja. Formas de pagamento ainda estão `null` e aparecem como "Confirme pelo WhatsApp"; preencha `answer` quando a loja confirmar.
+- `messages.orderLink`: mensagem do carrinho. O cliente monta a lista no catálogo, informa o nome e toca em "Enviar pedido no WhatsApp". O site salva o carrinho e abre o WhatsApp da loja com o cumprimento, o número do pedido no mês e o link do carrinho (`/carrinho/<número>-<código>`), uma página com os produtos no mesmo visual do catálogo, a quantidade, o valor unitário e o total. `{NOME}`, `{NUMERO}` e `{LINK}` são trocados automaticamente. `messages.order` é a reserva usada só sem servidor (lista em texto, com o link de cada foto).
 - `reviews`: não existe mais em `config.js`. As avaliações vêm do formulário "Avaliar produto" do site (nome, produto, 1 a 5 estrelas, comentário e até 3 fotos) e são publicadas na hora. A moderação é feita no painel, excluindo a avaliação em "Avaliações" (veja [docs/ADMIN.md](docs/ADMIN.md)). Não publique avaliações inventadas.
 - `siteUrl`: endereço público do site (veja "Publicação").
 
@@ -106,6 +107,7 @@ Roda os testes da API (incluindo as avaliações) e o smoke do site (jsdom, inst
 - **Atrás de proxy, `TRUST_PROXY` é obrigatório para as avaliações.** Sem ele, todos os visitantes parecem ter o IP do proxy e o limite de 3 avaliações a cada 10 minutos (e 10 por dia) por IP passa a valer para o site inteiro.
 - Faça backup de `data/` (banco) e `public/uploads/` (fotos, incluindo `public/uploads/reviews`, as fotos das avaliações, que devem ir junto com o banco). A pasta `catalog/` é a origem da importação: guarde-a também. Se usar `DB_PATH` ou `UPLOADS_DIR`, copie esses locais.
 - Defina `siteUrl` em `public/js/config.js` e use URL absoluta (com `https://`) nas metatags `og:image` e `twitter:image` do `public/index.html`, hoje relativas (`assets/og-image.png`). Adicione também `<link rel="canonical">` com o endereço público; o `index.html` ainda não tem.
+- Defina `PUBLIC_URL` no `.env` com o endereço público (ex.: `https://jampaleds.com.br`). É o endereço que vai no link do carrinho e na prévia do WhatsApp.
 - Remova `ADMIN_PASSWORD` do `.env`.
 
 ## Segurança (resumo)
@@ -116,6 +118,7 @@ Roda os testes da API (incluindo as avaliações) e o smoke do site (jsdom, inst
 - Fotos validadas pelo conteúdo real do arquivo (JPEG, PNG ou WebP, até 4 MB).
 - CSP restritiva: sem scripts nem estilos inline.
 - Os cliques no WhatsApp são contados sem guardar IP nem dado pessoal.
+- Carrinhos guardam só o nome do cliente e os produtos. A página do carrinho não é indexada e o link tem um código aleatório.
 - Nunca versione o `.env` nem os dados de `data/`.
 
 ## Pendências conhecidas

@@ -9,12 +9,15 @@ import { ensureUploadDirs } from './images.js';
 import { registerAdminRoutes } from './routes/admin.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerPublicRoutes } from './routes/public.js';
+import { registerCartRoutes } from './routes/carts.js';
 import { registerReviewRoutes } from './routes/reviews.js';
+import { renderCartPage } from './cart-page.js';
 import { serveStatic } from './static.js';
 
 const router = new Router();
 registerPublicRoutes(router);
 registerReviewRoutes(router);
+registerCartRoutes(router);
 registerAuthRoutes(router);
 registerAdminRoutes(router);
 
@@ -49,6 +52,8 @@ export function createAppServer({ db = getDb(), uploadsDir = getUploadsDir() } =
           throw new HttpError('NOT_FOUND', 'Rota não encontrada.');
         }
         await match.handler(req, res, { db, url, uploadsDir, params: match.params });
+      } else if (/^\/carrinho\/[^/]+\/?$/.test(url.pathname)) {
+        renderCartPage(req, res, { db, ref: url.pathname.split('/')[2] });
       } else {
         serveStatic(req, res, url.pathname, { uploadsDir });
       }

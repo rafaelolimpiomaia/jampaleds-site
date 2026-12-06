@@ -1,0 +1,905 @@
+/* Página do carrinho (/carrinho/...), aberta pela loja a partir do link no WhatsApp.
+   Os cards usam as mesmas classes do catálogo (styles.css); aqui só o que é próprio da página:
+   cabeçalho com o nome do cliente, cards com quantidade e subtotal e a "comanda" (resumo em
+   forma de nota, com a faixa de temperatura de cor no topo e picote embaixo).
+   Mobile-first: no celular os produtos viram linhas (foto à esquerda); a partir de 1024px a
+   comanda fica fixa numa coluna à direita. */
+
+.cart-page {
+  --cart-paper: var(--bg-2);
+  --cart-dash: 1px dashed var(--line-strong);
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  font-variant-numeric: tabular-nums;
+}
+
+.cart-page .container {
+  max-width: 1440px;
+}
+
+/* ---------- Topo ---------- */
+
+.cart-top__inner {
+  display: flex;
+  align-items: center;
+  min-height: 64px;
+  padding-block: 10px;
+}
+
+.cart-main {
+  flex: 1;
+  padding-block: clamp(28px, 5vw, 56px) clamp(48px, 7vw, 88px);
+}
+
+/* Etiqueta do pedido + data: a primeira coisa que a loja confere. */
+.cart-kicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-bottom: 18px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.cart-kicker__tag {
+  padding: 5px 10px 4px;
+  border: 1px solid color-mix(in srgb, var(--light) 55%, transparent);
+  border-radius: 4px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--light);
+}
+
+/* Número do pedido, data e hora em uma linha de texto, sem caixa: rótulo pequeno antes de
+   cada valor, alinhados pela base, separados por barras finas. */
+.cart-ticket {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 0;
+  margin-bottom: clamp(18px, 2.6vw, 26px);
+}
+
+.cart-ticket__no,
+.cart-ticket__meta div {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.cart-ticket__meta {
+  display: contents;
+}
+
+.cart-ticket__label,
+.cart-ticket__meta dt {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.cart-ticket__no strong {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 3.6vw, 1.9rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--light);
+  white-space: nowrap;
+}
+
+.cart-ticket__meta dd {
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Barra inclinada entre os grupos, na cor das linhas do site. */
+.cart-ticket__meta div::before {
+  content: "/";
+  margin-inline: 14px 6px;
+  font-weight: 400;
+  color: var(--line-strong);
+}
+
+/* Celular: o número numa linha; data e hora juntas na linha de baixo. */
+@media (max-width: 479px) {
+  .cart-ticket__no {
+    flex-basis: 100%;
+  }
+
+  .cart-ticket__meta div:first-child::before {
+    content: none;
+  }
+}
+
+/* Título em duas camadas: a frase fica discreta e o nome do cliente ganha o peso. */
+.cart-title {
+  display: grid;
+  gap: 6px;
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 96;
+}
+
+.cart-title__lead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: clamp(1.05rem, 2.2vw, 1.45rem);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  color: var(--muted);
+}
+
+/* Traço de luz antes da frase, como um feixe de farol. */
+.cart-title--cart .cart-title__lead::before {
+  content: "";
+  width: 28px;
+  height: 2px;
+  flex: none;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--light));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--light) 60%, transparent);
+}
+
+/* Sublinhado quente -> frio sob o nome do cliente. */
+.cart-title--cart .cart-title__name {
+  padding-bottom: 0.08em;
+  background: linear-gradient(90deg, var(--k3000), var(--k4300) 45%, var(--k6000)) left bottom / 2.2em 3px no-repeat;
+}
+
+.cart-title__name {
+  font-size: clamp(2.3rem, 7vw, 5.2rem);
+  font-weight: 800;
+  line-height: 0.94;
+  letter-spacing: -0.045em;
+  max-width: 15ch;
+  overflow-wrap: break-word;
+  hyphens: auto;
+  text-wrap: balance;
+}
+
+/* Resumo rápido no topo (celular e tablet); no desktop quem mostra isso é a comanda. */
+.cart-glance {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  margin-top: 26px;
+  border-block: 1px solid var(--line);
+}
+
+.cart-glance div {
+  display: grid;
+  gap: 2px;
+  padding: 12px 18px 12px 0;
+}
+
+.cart-glance div + div {
+  padding-left: 18px;
+  border-left: 1px solid var(--line);
+}
+
+.cart-glance dt,
+.cart-section-title,
+.cart-receipt__meta dt {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.cart-glance dd {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.cart-glance__total {
+  justify-items: end;
+  text-align: right;
+}
+
+.cart-glance__total dd {
+  color: var(--light);
+}
+
+/* ---------- Corpo: produtos + comanda ---------- */
+
+.cart-layout {
+  display: grid;
+  gap: 40px;
+}
+
+.cart-col {
+  min-width: 0;
+}
+
+.cart-items {
+  margin-top: clamp(28px, 4vw, 44px);
+}
+
+.cart-section-title {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-body);
+  line-height: 1.3;
+}
+
+.cart-section-title span {
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: none;
+}
+
+/* ---------- Cards ---------- */
+
+/* Sem hover de "clique aqui": os cards da página não são links. */
+.cart-card:hover,
+.cart-card:focus-within {
+  border-color: var(--line);
+}
+
+.cart-card:hover .product-media img {
+  transform: none;
+}
+
+/* Celular: cada produto é uma linha, foto à esquerda e texto à direita. */
+.cart-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.cart-card {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+}
+
+.cart-card .product-card__media {
+  min-height: 116px;
+}
+
+.cart-card .product-media {
+  height: 100%;
+  aspect-ratio: auto;
+}
+
+.cart-card .product-badges {
+  top: 6px;
+  left: 6px;
+  right: 6px;
+}
+
+.cart-card .product-badges li {
+  font-size: 0.62rem;
+  padding: 2px 5px;
+}
+
+/* Número do item (canto inferior esquerdo) e quantidade (canto inferior direito), como
+   etiquetas coladas na foto. */
+.cart-card__n,
+.cart-card__qty {
+  position: absolute;
+  bottom: 6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+.cart-card__n {
+  left: 6px;
+  background: #0A0C11;
+  color: #FFFFFF;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.cart-card__qty {
+  right: 6px;
+  background: var(--light);
+  color: var(--bg);
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.cart-card .product-body {
+  gap: 4px;
+  padding: 12px 14px 12px;
+}
+
+.cart-card .product-name {
+  font-size: 1rem;
+}
+
+/* Preço unitário menor que o subtotal: o que importa para a loja é quanto dá a linha. */
+.cart-card .product-price {
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: #CFCBC2;
+}
+
+.cart-card__unit {
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.cart-card .cart-card__tbc,
+.cart-card__sub.is-tbc dd,
+.cart-receipt__amount.is-tbc {
+  color: var(--k3000);
+}
+
+.cart-card__lines {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: var(--cart-dash);
+}
+
+.cart-card__lines div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.cart-card__lines dt {
+  color: var(--muted);
+}
+
+.cart-card__lines dd {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cart-card__sub dd {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.cart-card__sub.is-tbc dd {
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+}
+
+/* Produto sem foto: fundo do catálogo com as iniciais. */
+.cart-ph {
+  position: absolute;
+  inset: 0 0 18%;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 5vw, 2.2rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: var(--text);
+}
+
+.cart-ph__note {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 62%;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-align: center;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* Fora do catálogo: a foto apaga e uma etiqueta tracejada avisa, sem esconder o item. */
+.cart-card--gone .product-media img {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
+.cart-card--gone .cart-card__qty {
+  background: var(--muted);
+}
+
+.cart-card__gone {
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 2px 7px;
+  border: var(--cart-dash);
+  border-radius: 4px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* ---------- Comanda ---------- */
+
+.cart-receipt {
+  position: relative;
+  padding: 26px 20px 34px;
+  background: var(--cart-paper);
+  border-radius: 6px 6px 0 0;
+  /* Picote no pé da nota. */
+  -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - 8px) no-repeat,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 14px 8px repeat-x;
+  mask: linear-gradient(#000 0 0) top / 100% calc(100% - 8px) no-repeat,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 14px 8px repeat-x;
+}
+
+/* Faixa de temperatura de cor (3000K -> 6000K) no topo, a mesma das seções do site. */
+.cart-receipt::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  border-radius: 6px 6px 0 0;
+  background: linear-gradient(90deg, var(--k3000), var(--k4300) 50%, var(--k6000));
+}
+
+.cart-receipt .cart-section-title {
+  border-bottom: var(--cart-dash);
+  color: var(--text);
+}
+
+.cart-receipt__meta {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 14px;
+  border-bottom: var(--cart-dash);
+}
+
+.cart-receipt__meta div {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+}
+
+.cart-receipt__meta dd {
+  font-size: 0.92rem;
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.cart-receipt__lines {
+  display: grid;
+  padding-block: 6px;
+  border-bottom: var(--cart-dash);
+}
+
+.cart-receipt__lines li {
+  display: grid;
+  grid-template-columns: 3.2ch minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 10px;
+  padding-block: 7px;
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+
+.cart-receipt__lines li + li {
+  border-top: 1px solid var(--line);
+}
+
+.cart-receipt__qty {
+  font-weight: 700;
+  color: var(--light);
+}
+
+.cart-receipt__name {
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cart-receipt__amount {
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.cart-receipt__amount.is-tbc {
+  font-size: 0.8rem;
+}
+
+.cart-receipt__total div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding-top: 14px;
+}
+
+.cart-receipt__total dt {
+  font-weight: 700;
+}
+
+.cart-receipt__total dt span {
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.cart-receipt__total dd {
+  margin-left: auto;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 6vw, 2.6rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+}
+
+.cart-receipt__note {
+  margin-top: 10px;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.cart-receipt__note--warn {
+  padding-left: 10px;
+  border-left: 2px solid var(--k3000);
+  color: #CFCBC2;
+}
+
+.cart-receipt__note + .cart-receipt__note {
+  margin-top: 6px;
+}
+
+/* ---------- Página não encontrada ---------- */
+
+.cart-missing {
+  display: grid;
+  justify-items: start;
+  gap: 0;
+  padding-block: clamp(16px, 6vw, 72px);
+}
+
+.cart-missing__text {
+  max-width: 46ch;
+  margin-top: 18px;
+  color: #CFCBC2;
+}
+
+.cart-missing__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 28px;
+}
+
+.cart-missing__actions .icon {
+  color: var(--wa);
+}
+
+/* ---------- Rodapé ---------- */
+
+.cart-foot {
+  border-top: 1px solid var(--line);
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.cart-foot__inner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 24px;
+  padding-block: 20px 28px;
+}
+
+.cart-foot__text {
+  display: grid;
+  gap: 2px;
+}
+
+.cart-foot__title {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+
+.cart-foot__actions {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+}
+
+/* Botões do rodapé: rótulo pequeno em cima e a ação embaixo, no formato de pílula do site. */
+.cart-action {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 60px;
+  padding: 10px 22px 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--bg-2);
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.3s ease, transform 0.2s ease;
+}
+
+.cart-action:hover {
+  transform: translateY(-1px);
+}
+
+.cart-action__text {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  line-height: 1.15;
+}
+
+.cart-action__kicker {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.cart-action__label {
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Catálogo: contorno, seta que avança no hover. */
+.cart-action--catalog {
+  padding-left: 24px;
+}
+
+.cart-action--catalog:hover {
+  border-color: var(--light);
+  box-shadow: 0 0 28px -10px var(--light);
+}
+
+.cart-action__arrow {
+  width: 22px;
+  height: 22px;
+  color: var(--light);
+  transition: transform 0.2s ease;
+}
+
+.cart-action--catalog:hover .cart-action__arrow {
+  transform: translateX(4px);
+}
+
+/* WhatsApp: círculo verde com o ícone e brilho verde no hover. */
+.cart-action--wa {
+  border-color: color-mix(in srgb, var(--wa) 45%, var(--line-strong));
+  background: color-mix(in srgb, var(--wa) 8%, var(--bg-2));
+}
+
+.cart-action--wa:hover {
+  border-color: var(--wa);
+  box-shadow: 0 0 30px -8px color-mix(in srgb, var(--wa) 70%, transparent);
+}
+
+.cart-action__icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--wa);
+  color: #0A0C11;
+}
+
+.cart-action__icon .icon {
+  width: 22px;
+  height: 22px;
+}
+
+.cart-action--wa .cart-action__kicker {
+  color: color-mix(in srgb, var(--wa) 75%, var(--text));
+}
+
+@media (min-width: 640px) {
+  .cart-foot__actions {
+    grid-template-columns: repeat(2, minmax(0, max-content));
+    width: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cart-action,
+  .cart-action__arrow {
+    transition: none;
+  }
+
+  .cart-action:hover,
+  .cart-action--catalog:hover .cart-action__arrow {
+    transform: none;
+  }
+}
+
+/* ---------- Telas maiores ---------- */
+
+/* A partir de 600px os produtos voltam a ser cards de catálogo, em grade. */
+@media (min-width: 600px) {
+  .cart-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .cart-card {
+    display: flex;
+  }
+
+  .cart-card .product-card__media {
+    min-height: 0;
+  }
+
+  .cart-card .product-media {
+    height: auto;
+    aspect-ratio: 1;
+  }
+
+  .cart-card .product-badges {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+  }
+
+  .cart-card .product-badges li {
+    font-size: 0.68rem;
+    padding: 3px 7px;
+  }
+
+  .cart-card__n,
+  .cart-card__qty {
+    bottom: 8px;
+  }
+
+  .cart-card__n {
+    left: 8px;
+  }
+
+  .cart-card__qty {
+    right: 8px;
+    padding: 3px 9px;
+    font-size: 1.1rem;
+  }
+
+  .cart-card .product-body {
+    gap: 6px;
+    padding: 14px 16px 16px;
+  }
+
+  .cart-card .product-name {
+    font-size: 1.08rem;
+  }
+
+  .cart-card__lines {
+    margin-top: auto;
+    padding-top: 10px;
+  }
+
+  .cart-receipt {
+    padding-inline: 26px;
+  }
+}
+
+@media (min-width: 768px) {
+  .cart-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Desktop: produtos à esquerda e comanda fixa à direita (o resumo do topo sai). */
+@media (min-width: 1024px) {
+  .cart-glance {
+    display: none;
+  }
+
+  .cart-layout {
+    grid-template-columns: minmax(0, 1fr) clamp(340px, 27vw, 400px);
+    gap: clamp(32px, 3.5vw, 56px);
+    align-items: start;
+  }
+
+  .cart-grid {
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 16px;
+  }
+
+  .cart-receipt {
+    position: sticky;
+    top: 24px;
+    max-height: calc(100vh - 48px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+}
+
+@media (min-width: 1440px) {
+  .cart-grid {
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 20px;
+  }
+}
+
+/* ---------- Impressão: só a comanda, em preto no branco ---------- */
+
+@media print {
+  .cart-page {
+    --text: #000000;
+    --muted: #444444;
+    --light: #000000;
+    --line: #BBBBBB;
+    --line-strong: #888888;
+    --cart-paper: #FFFFFF;
+    background: #FFFFFF;
+    color: #000000;
+  }
+
+  .cart-top .kelvin-bar,
+  .cart-glance,
+  .cart-items,
+  .cart-foot,
+  .cart-receipt::before {
+    display: none;
+  }
+
+  .cart-main {
+    padding-block: 16px 0;
+  }
+
+  .cart-title__name {
+    font-size: 2rem;
+  }
+
+  .cart-receipt {
+    max-width: 520px;
+    padding: 0;
+    -webkit-mask: none;
+    mask: none;
+  }
+
+  .cart-receipt__note--warn {
+    color: #000000;
+  }
+}

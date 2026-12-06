@@ -70,6 +70,20 @@
     <symbol id="i-check" viewBox="0 0 24 24">
       <path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
     </symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24">
+      <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24">
+      <path d="M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-list" viewBox="0 0 24 24">
+      <path d="M9 6h11M9 12h11M9 18h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="4.5" cy="6" r="1.4" fill="currentColor"/><circle cx="4.5" cy="12" r="1.4" fill="currentColor"/><circle cx="4.5" cy="18" r="1.4" fill="currentColor"/>
+    </symbol>
+    <symbol id="i-zoom" viewBox="0 0 24 24">
+      <circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/>
+      <path d="m15.5 15.5 5 5M10.5 7.5v6M7.5 10.5h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    </symbol>
   </svg>
 
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
@@ -91,8 +105,8 @@
 
       <nav class="site-nav" id="menu-principal" aria-label="Principal" data-nav>
         <ul>
-          <li><a href="#sobre">Sobre</a></li>
           <li><a href="#catalogo">Catálogo</a></li>
+          <li><a href="#sobre">Sobre</a></li>
           <li><a href="#como-funciona">Como funciona</a></li>
           <li><a href="#aplicacoes">Aplicações</a></li>
           <li><a href="#faq">Dúvidas</a></li>
@@ -227,6 +241,30 @@
 
     <div class="kelvin-bar" aria-hidden="true"></div>
 
+    <!-- CATÁLOGO -->
+    <section class="section catalog" id="catalogo" aria-labelledby="catalogo-titulo">
+      <div class="container">
+        <div class="catalog-head">
+          <div>
+            <p class="k-label k-3500">Catálogo</p>
+            <h2 class="section-title" id="catalogo-titulo">Catálogo</h2>
+          </div>
+          <p class="catalog-intro">Encontre o produto e peça a disponibilidade pelo WhatsApp: a mensagem já vai com o nome dele. Depois é só informar o modelo e o ano do veículo. O catálogo completo também está no <a href="https://wa.me/c/5583987030318" data-catalog-link data-wa-context="catalog" target="_blank" rel="noopener">WhatsApp da loja</a>.</p>
+        </div>
+
+        <div class="catalog-tools" data-catalog-tools hidden>
+          <div class="search">
+            <label class="search__label" for="busca-produtos">Buscar produto</label>
+            <input class="search__input" id="busca-produtos" type="search" name="busca" autocomplete="off" placeholder="Ex.: farol, moto, cavalinho" data-catalog-search>
+          </div>
+          <div class="chips" role="group" aria-label="Filtrar por categoria" data-catalog-chips hidden></div>
+        </div>
+
+        <p class="catalog-status" aria-live="polite" data-catalog-status></p>
+        <div class="catalog-results" data-catalog-results aria-busy="true"></div>
+      </div>
+    </section>
+
     <!-- SOBRE: título acende com o farol; números, estrada de produtos e faixas
          de categoria são montados por js/main.js com os dados reais do catálogo. -->
     <section class="section about" id="sobre" aria-labelledby="sobre-titulo" data-about>
@@ -258,30 +296,6 @@
           <p class="about-lanes__text">Toque numa categoria para ver só os produtos dela no catálogo.</p>
         </div>
         <ul class="lanes" aria-labelledby="faixas-titulo" data-about-lanes-list></ul>
-      </div>
-    </section>
-
-    <!-- CATÁLOGO -->
-    <section class="section catalog" id="catalogo" aria-labelledby="catalogo-titulo">
-      <div class="container">
-        <div class="catalog-head">
-          <div>
-            <p class="k-label k-3500">Catálogo</p>
-            <h2 class="section-title" id="catalogo-titulo">Catálogo</h2>
-          </div>
-          <p class="catalog-intro">Encontre o produto e peça a disponibilidade pelo WhatsApp: a mensagem já vai com o nome dele. Depois é só informar o modelo e o ano do veículo. O catálogo completo também está no <a href="https://wa.me/c/5583987030318" data-catalog-link data-wa-context="catalog" target="_blank" rel="noopener">WhatsApp da loja</a>.</p>
-        </div>
-
-        <div class="catalog-tools" data-catalog-tools hidden>
-          <div class="search">
-            <label class="search__label" for="busca-produtos">Buscar produto</label>
-            <input class="search__input" id="busca-produtos" type="search" name="busca" autocomplete="off" placeholder="Ex.: farol, moto, cavalinho" data-catalog-search>
-          </div>
-          <div class="chips" role="group" aria-label="Filtrar por categoria" data-catalog-chips hidden></div>
-        </div>
-
-        <p class="catalog-status" aria-live="polite" data-catalog-status></p>
-        <div class="catalog-results" data-catalog-results aria-busy="true"></div>
       </div>
     </section>
 
@@ -505,8 +519,8 @@
       </div>
       <nav aria-label="Rodapé">
         <ul class="footer-nav">
-          <li><a href="#sobre">Sobre</a></li>
           <li><a href="#catalogo">Catálogo</a></li>
+          <li><a href="#sobre">Sobre</a></li>
           <li><a href="#como-funciona">Como funciona</a></li>
           <li><a href="#aplicacoes">Aplicações</a></li>
           <li><a href="#faq">Dúvidas</a></li>
@@ -525,6 +539,73 @@
       <p>© <span data-year>2026</span> JampaLeds. Todos os direitos reservados.</p>
     </div>
   </footer>
+
+  <!-- Foto ampliada de produto do catálogo (preenchida por js/main.js). -->
+  <dialog class="photo-dialog product-photo" aria-labelledby="produto-foto-nome" data-product-photo>
+    <button class="photo-dialog__close" type="button" aria-label="Fechar foto" data-photo-close>
+      <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+    </button>
+    <img class="photo-dialog__img product-photo__img" alt="" data-product-photo-img>
+    <div class="product-photo__info">
+      <p class="product-photo__name" id="produto-foto-nome" data-product-photo-name></p>
+      <p class="product-photo__price" data-product-photo-price></p>
+      <p class="product-photo__desc" data-product-photo-desc></p>
+    </div>
+  </dialog>
+
+  <!-- Lista de pedido: o cliente junta produtos e envia tudo numa mensagem só pelo WhatsApp. -->
+  <button class="order-fab" type="button" aria-haspopup="dialog" aria-controls="lista-pedido" data-order-fab hidden>
+    <svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>
+    <span>Minha lista</span>
+    <span class="order-fab__count" data-order-count>0</span>
+  </button>
+
+  <dialog class="review-dialog order-dialog" id="lista-pedido" aria-labelledby="lista-titulo" data-order-dialog>
+    <div class="order">
+      <div class="review-form__head">
+        <h2 class="review-form__title" id="lista-titulo">Minha lista de pedido</h2>
+        <button class="review-form__close" type="button" aria-label="Fechar lista" data-order-close>
+          <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+        </button>
+      </div>
+      <p class="review-form__note" data-order-note>Junte os produtos e envie o pedido para a loja. A JampaLeds recebe pelo WhatsApp o número do pedido e o link do seu carrinho, com as fotos, as quantidades e o total, e confirma disponibilidade, compatibilidade e o valor final.</p>
+      <p class="order-empty" data-order-empty>Sua lista está vazia. Toque em "Adicionar à lista" nos produtos do catálogo.</p>
+      <ul class="order-list" aria-label="Produtos da lista" data-order-list></ul>
+      <p class="order-total" data-order-total-row hidden><span>Total estimado</span> <strong data-order-total></strong></p>
+      <p class="sr-only" aria-live="polite" data-order-status></p>
+
+      <form class="order-form" novalidate data-order-form hidden>
+        <div class="order-customer">
+          <div class="review-field">
+            <label class="finder-label" for="pedido-nome">Seu nome <span aria-hidden="true">*</span><span class="sr-only">(obrigatório)</span></label>
+            <input class="finder-input" id="pedido-nome" name="name" type="text" autocomplete="name" maxlength="60" required aria-describedby="pedido-nome-erro">
+            <p class="finder-error" id="pedido-nome-erro" hidden></p>
+          </div>
+        </div>
+        <div class="review-hp" aria-hidden="true">
+          <label for="pedido-website">Site (deixe em branco)</label>
+          <input id="pedido-website" name="website" type="text" tabindex="-1" autocomplete="off">
+        </div>
+        <p class="finder-error order-form__error" role="alert" data-order-error hidden></p>
+        <div class="order-actions">
+          <button class="btn btn--ghost btn--sm" type="button" data-order-clear>Limpar lista</button>
+          <button class="btn btn--primary btn--wa order-send" type="submit" data-order-send>
+            <svg class="icon" aria-hidden="true"><use href="#i-wa"/></svg>
+            <span>Enviar pedido no WhatsApp</span>
+          </button>
+        </div>
+      </form>
+
+      <div class="order-done" tabindex="-1" data-order-done hidden>
+        <p class="order-done__title">Pedido № <span data-order-done-number></span> criado!</p>
+        <p class="order-done__text">O WhatsApp abriu com a mensagem pronta para a JampaLeds. É só tocar em Enviar.</p>
+        <a class="btn btn--primary btn--wa order-send" href="https://wa.me/5583987030318" target="_blank" rel="noopener" data-order-done-link>
+          <svg class="icon" aria-hidden="true"><use href="#i-wa"/></svg>
+          <span>Abrir o WhatsApp de novo</span>
+        </a>
+      </div>
+    </div>
+  </dialog>
 
   <a class="wa-float" href="https://wa.me/5583987030318" data-wa="floating" data-wa-context="floating" target="_blank" rel="noopener" aria-label="Conversar com a JampaLeds no WhatsApp" data-wa-float>
     <svg class="icon" aria-hidden="true"><use href="#i-wa"/></svg>

@@ -834,6 +834,27 @@ main:focus {
   }
 }
 
+/* Tela larga: menu centralizado na tela, marca à esquerda e WhatsApp à direita, com os links mais espaçados. */
+@media (min-width: 1100px) {
+  .header-inner {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+  }
+
+  .site-nav {
+    margin-inline: 0;
+  }
+
+  .site-nav ul {
+    gap: clamp(4px, 1.2vw, 24px);
+  }
+
+  .header-wa {
+    justify-self: end;
+    margin-left: 0;
+  }
+}
+
 /* ---------- Hero ---------- */
 
 .hero {
@@ -939,8 +960,27 @@ main:focus {
   .hero-shade {
     background:
       linear-gradient(180deg, rgba(10, 12, 17, 0.55) 0, transparent 160px),
-      linear-gradient(90deg, rgba(10, 12, 17, 0.95) 0%, rgba(10, 12, 17, 0.86) 38%, rgba(10, 12, 17, 0.4) 68%, rgba(10, 12, 17, 0.15) 100%);
+      linear-gradient(90deg, rgba(10, 12, 17, 0.78) 0%, rgba(10, 12, 17, 0.6) 28%, rgba(10, 12, 17, 0.22) 55%, rgba(10, 12, 17, 0) 80%);
   }
+
+  /* Sombra mais leve deixa a foto aparecer no lado do texto; a sombra no próprio texto mantém a leitura. */
+  .hero.has-photo .hero-title,
+  .hero.has-photo .hero-lead {
+    text-shadow: 0 2px 18px rgba(10, 12, 17, 0.7);
+  }
+}
+
+/* Tela larga: o texto do hero e o menu acompanham a foto, que ocupa a tela toda, e ficam perto da borda esquerda
+   (como em telas de ~1000px), em vez de centralizados longe do carro. */
+.site-header .container,
+.hero-inner.container {
+  max-width: none;
+  padding-inline: max(var(--gutter), 4vw);
+}
+
+/* "Como funciona" não quebra em duas linhas no menu de telas ~1000px. */
+.site-nav a {
+  white-space: nowrap;
 }
 
 .hero-light {

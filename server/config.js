@@ -41,4 +41,5 @@ export function isProduction() {
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 export const JSON_BODY_LIMIT = 100 * 1024;
 export const IMAGE_BODY_LIMIT = 6 * 1024 * 1024;
+export const REVIEW_BODY_LIMIT = 14 * 1024 * 1024;
 export const IMAGE_MAX_BYTES = 4 * 1024 * 1024;

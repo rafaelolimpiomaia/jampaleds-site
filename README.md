@@ -38,6 +38,7 @@ public/            Arquivos servidos ao navegador
   index.html, css/, js/, assets/   Site público
   admin/                           Painel
   uploads/products/                Fotos enviadas (gravadas pelo servidor)
+  uploads/reviews/                 Fotos das avaliações dos clientes
 catalog/           Catálogo do WhatsApp (JSON e fotos) para importação
 data/              Banco SQLite (criado automaticamente)
 tests/             Testes
@@ -70,7 +71,7 @@ Novos produtos, fotos e preços também se cadastram pelo painel: [docs/ADMIN.md
 
 ## Dados da loja: public/js/config.js
 
-É o arquivo a editar para contatos, mensagens, FAQ e avaliações. Campos `null` não aparecem no site. Troque o `null` só por dados confirmados pela empresa:
+É o arquivo a editar para contatos, mensagens e FAQ. Campos `null` não aparecem no site. Troque o `null` só por dados confirmados pela empresa:
 
 - `address`: endereço da loja.
 - `mapsEmbedUrl`: valor do `src` do iframe em Google Maps > Compartilhar > Incorporar um mapa.
@@ -78,7 +79,7 @@ Novos produtos, fotos e preços também se cadastram pelo painel: [docs/ADMIN.md
 - `instagram`: usuário, com ou sem `@`.
 - `email`: e-mail de contato.
 - `faq`: as respostas de entrega, pagamento, garantia e instalação estão `null` e aparecem como "Confirme pelo WhatsApp". Preencha `answer` quando a loja confirmar a política.
-- `reviews`: lista de avaliações de clientes reais (vazia por padrão). Cada item tem `author` e `text` (obrigatórios), `rating` (1 a 5 ou `null`), `source` e `date` (`AAAA-MM-DD`, ou `null`). Não publique avaliações inventadas.
+- `reviews`: não existe mais em `config.js`. As avaliações vêm do formulário "Avaliar produto" do site (nome, produto, 1 a 5 estrelas, comentário e até 3 fotos) e são publicadas na hora. A moderação é feita no painel, excluindo a avaliação em "Avaliações" (veja [docs/ADMIN.md](docs/ADMIN.md)). Não publique avaliações inventadas.
 - `siteUrl`: endereço público do site (veja "Publicação").
 
 ### WhatsApp e mensagens
@@ -95,14 +96,15 @@ npm install
 npm test
 ```
 
-Roda os testes da API e o smoke do site (jsdom, instalado como devDependency). O resultado esperado é 64 de 64 aprovados, sem nenhum pulado.
+Roda os testes da API (incluindo as avaliações) e o smoke do site (jsdom, instalado como devDependency). O resultado esperado é 148 de 148 aprovados, sem nenhum pulado.
 
 ## Publicação em produção
 
 - Defina `NODE_ENV=production`. O cookie de sessão passa a ter o atributo `Secure`; por isso o painel precisa ser acessado por HTTPS. (`COOKIE_SECURE=1` faz o mesmo fora de produção.)
 - O servidor fala HTTP. Coloque um proxy reverso (nginx, Caddy etc.) na frente para fornecer HTTPS.
 - Com proxy, defina `TRUST_PROXY=N`, com N igual ao número de proxies confiáveis. Assim os limites de tentativas de login e de eventos usam o IP real do cliente. Mantenha `0` se não houver proxy.
-- Faça backup de `data/` (banco) e `public/uploads/` (fotos). A pasta `catalog/` é a origem da importação: guarde-a também. Se usar `DB_PATH` ou `UPLOADS_DIR`, copie esses locais.
+- **Atrás de proxy, `TRUST_PROXY` é obrigatório para as avaliações.** Sem ele, todos os visitantes parecem ter o IP do proxy e o limite de 3 avaliações a cada 10 minutos (e 10 por dia) por IP passa a valer para o site inteiro.
+- Faça backup de `data/` (banco) e `public/uploads/` (fotos, incluindo `public/uploads/reviews`, as fotos das avaliações, que devem ir junto com o banco). A pasta `catalog/` é a origem da importação: guarde-a também. Se usar `DB_PATH` ou `UPLOADS_DIR`, copie esses locais.
 - Defina `siteUrl` em `public/js/config.js` e use URL absoluta (com `https://`) nas metatags `og:image` e `twitter:image` do `public/index.html`, hoje relativas (`assets/og-image.png`). Adicione também `<link rel="canonical">` com o endereço público; o `index.html` ainda não tem.
 - Remova `ADMIN_PASSWORD` do `.env`.
 
@@ -120,6 +122,5 @@ Roda os testes da API e o smoke do site (jsdom, instalado como devDependency). O
 
 - As imagens da galeria (`gallery` em `config.js`) são ilustrativas, do Unsplash e hospedadas fora do projeto. Não são fotos dos produtos da loja. Substituir por fotos reais quando houver.
 - Confirmar com a loja endereço, mapa, horário, Instagram, e-mail e as respostas do FAQ.
-- Reunir avaliações de clientes reais.
 
 Mais detalhes técnicos em [docs/ARQUITETURA.md](docs/ARQUITETURA.md) e [docs/DESIGN.md](docs/DESIGN.md).

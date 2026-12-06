@@ -38,8 +38,10 @@ function sendText(res, status, text, extraHeaders = {}) {
 
 const notFound = (res) => sendText(res, 404, 'Página não encontrada.');
 
-// Uploads têm nome único (cache imutável); assets, cache longo; HTML, CSS e JS sempre revalidam.
+// Uploads têm nome único (cache imutável), menos as fotos de avaliação (cache curto: podem ser
+// excluídas pelo painel); assets, cache longo; HTML, CSS e JS sempre revalidam.
 function cacheControl(urlPath) {
+  if (urlPath.startsWith('/uploads/reviews/')) return 'public, max-age=300';
   if (urlPath.startsWith('/uploads/')) return 'public, max-age=31536000, immutable';
   if (urlPath.startsWith('/assets/')) return 'public, max-age=2592000';
   return 'no-cache';

@@ -8,6 +8,7 @@
  * window.JampaCatalog.reload() busca a API de novo;
  * window.JampaCatalog.search(texto) e .filterCategory(slug) aplicam busca e filtro.
  * A seção Sobre recebe os mesmos dados via onCatalogData(), sem nova requisição.
+ * Avaliações: GET/POST /api/reviews; window.JampaReviews.reload() recarrega a lista.
  */
 (function () {
   "use strict";
@@ -488,14 +489,23 @@
     return list;
   }
 
-  /* Dados do catálogo compartilhados com outras seções (Sobre). */
+  /* Dados do catálogo compartilhados com outras seções (Sobre, formulário de
+     avaliação). Quem se inscreve depois da carga recebe os dados na hora. */
   const catalogListeners = [];
+  let lastCatalog = null;
 
   function onCatalogData(listener) {
     catalogListeners.push(listener);
+    if (!lastCatalog) return;
+    try {
+      listener(lastCatalog);
+    } catch (error) {
+      /* Uma seção com problema não pode derrubar o catálogo. */
+    }
   }
 
   function publishCatalog(data) {
+    lastCatalog = data;
     catalogListeners.forEach(function (listener) {
       try {
         listener(data);
@@ -900,25 +910,46 @@
     road.hidden = false;
   }
 
+  /* Card de categoria: foto real de um produto da categoria (c.cover), nome,
+     contagem e o menor preço real. O nome acessível do link vem do nome e da
+     linha de dados (aria-labelledby); a foto mantém o alt do produto. */
+  function laneCard(c) {
+    const nameId = "faixa-" + c.slug + "-nome";
+    const metaId = "faixa-" + c.slug + "-dados";
+    const media = productMedia(c.cover);
+    media.classList.add("lane-card__photo");
+    const meta = el("span", { class: "lane-card__meta", id: metaId }, [
+      el("span", { class: "lane-card__count", text: c.count === 1 ? "1 produto" : intFormat.format(c.count) + " produtos" }),
+      hasPrice(c.minPrice) ? el("span", { class: "lane-card__price" }, [
+        "a partir de ",
+        el("strong", { text: priceFormat.format(c.minPrice / 100) })
+      ]) : null
+    ]);
+    const link = el("a", {
+      class: "lane-card",
+      href: "#catalogo",
+      "data-category": c.slug,
+      "aria-labelledby": nameId + " " + metaId
+    }, [
+      el("span", { class: "lane-card__media" }, [media, el("span", { class: "lane-card__beam", "aria-hidden": "true" })]),
+      el("span", { class: "lane-card__body" }, [
+        el("span", { class: "lane-card__name", id: nameId, text: c.name }),
+        meta,
+        el("span", { class: "lane-card__go", "aria-hidden": "true" }, ["Ver no catálogo", icon("arrow")])
+      ])
+    ]);
+    link.addEventListener("click", function () {
+      if (window.JampaCatalog && window.JampaCatalog.filterCategory) window.JampaCatalog.filterCategory(c.slug);
+    });
+    return el("li", null, [link]);
+  }
+
   function renderAboutLanes(box, list, categories) {
     if (!categories.length) {
       box.hidden = true;
       return;
     }
-    list.replaceChildren.apply(list, categories.map(function (c) {
-      const link = el("a", { class: "lane", href: "#catalogo", "data-category": c.slug }, [
-        el("span", { class: "lane__name", text: c.name }),
-        el("span", { class: "lane__meta" }, [
-          el("span", { class: "lane__count", text: c.count === 1 ? "1 produto" : intFormat.format(c.count) + " produtos" }),
-          el("span", { class: "lane__go", "aria-hidden": "true" }, [icon("arrow"), "ver no catálogo"])
-        ]),
-        el("span", { class: "lane__light", "aria-hidden": "true" })
-      ]);
-      link.addEventListener("click", function () {
-        if (window.JampaCatalog && window.JampaCatalog.filterCategory) window.JampaCatalog.filterCategory(c.slug);
-      });
-      return el("li", null, [link]);
-    }));
+    list.replaceChildren.apply(list, categories.map(laneCard));
     box.hidden = false;
   }
 
@@ -935,14 +966,22 @@
 
     onCatalogData(function (data) {
       const products = data.products || [];
-      const counts = {};
+      /* Por categoria: contagem, menor preço real (> 0) e a foto de capa. Os
+         produtos já chegam com os destaques primeiro, então o primeiro com foto
+         é um destaque sempre que houver. */
+      const groups = {};
       products.forEach(function (p) {
-        if (p.category && hasText(p.category.slug)) counts[p.category.slug] = (counts[p.category.slug] || 0) + 1;
+        if (!p.category || !hasText(p.category.slug)) return;
+        const g = groups[p.category.slug] || (groups[p.category.slug] = { count: 0, minPrice: null, cover: null, first: p });
+        g.count += 1;
+        if (hasPrice(p.priceCents) && (g.minPrice === null || p.priceCents < g.minPrice)) g.minPrice = p.priceCents;
+        if (!g.cover && p.image && hasText(p.image.url)) g.cover = p;
       });
       const categories = (data.categories || []).filter(function (c) {
-        return c && counts[c.slug] > 0;
+        return c && groups[c.slug];
       }).map(function (c) {
-        return { name: c.name, slug: c.slug, count: counts[c.slug] };
+        const g = groups[c.slug];
+        return { name: c.name, slug: c.slug, count: g.count, minPrice: g.minPrice, cover: g.cover || g.first };
       });
 
       if (!products.length) {
@@ -1060,7 +1099,23 @@
     });
   }
 
-  /* ---------- Avaliações ---------- */
+  /* ---------- Avaliações ----------
+     Lista, resumo e formulário vêm de GET/POST /api/reviews. Sem a API (file://,
+     servidor fora do ar ou resposta inesperada), fica o convite pelo WhatsApp e
+     o formulário não é oferecido. Texto do cliente entra só com textContent. */
+
+  const REVIEWS_PAGE = 12;
+  const REVIEW_MAX_PHOTOS = 3;
+  const REVIEW_AUTHOR_MAX = 60;
+  const REVIEW_COMMENT_MAX = 1000;
+  const REVIEW_PHOTO_MAX_PX = 1280;
+  const REVIEW_PHOTO_QUALITY = 0.82;
+  /* Mesmas regras do servidor (server/catalog.js e server/reviews.js). */
+  const CONTROL_RE = /[\u0000-\u001f\u007f]/;
+  const CONTROL_EXCEPT_LINES_RE = /[\u0000-\u0008\u000b-\u001f\u007f]/;
+  const VISIBLE_RE = /[^\s\p{Z}\p{Cc}\p{Cf}\p{M}ᅟᅠ⠀ㅤﾠ]/u;
+  const CONTROL_MESSAGE = "Remova os caracteres de controle (invisíveis) do texto.";
+  const averageFormat = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
   function formatDate(value) {
     const date = new Date(value + (/^\d{4}-\d{2}-\d{2}$/.test(value) ? "T12:00:00" : ""));
@@ -1068,43 +1123,822 @@
     return date.toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" });
   }
 
+  function reviewCountText(n) {
+    return n === 1 ? "1 avaliação" : intFormat.format(n) + " avaliações";
+  }
+
+  function validReview(review) {
+    return !!review && hasText(review.author) && Number.isInteger(review.rating) && review.rating >= 1 && review.rating <= 5;
+  }
+
+  /* Só caminhos do próprio site (ex.: /uploads/reviews/1-ab12cd34.webp). */
+  function localUrl(url) {
+    return hasText(url) && /^\/(?!\/)/.test(url);
+  }
+
+  function emptyDistribution() {
+    return { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  }
+
+  function averageOf(distribution, count) {
+    if (!count) return null;
+    let sum = 0;
+    for (let n = 1; n <= 5; n += 1) sum += n * distribution[n];
+    return Math.round((sum / count) * 10) / 10;
+  }
+
+  function readSummary(summary) {
+    const distribution = emptyDistribution();
+    const source = summary && summary.distribution ? summary.distribution : {};
+    for (let n = 1; n <= 5; n += 1) {
+      const value = Number(source[n]);
+      distribution[n] = Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+    }
+    const count = Number.isInteger(summary.count) && summary.count > 0 ? summary.count : 0;
+    const average = typeof summary.average === "number" && summary.average >= 1 && summary.average <= 5
+      ? summary.average
+      : averageOf(distribution, count);
+    return { count: count, average: average, distribution: distribution };
+  }
+
+  function fetchReviews(offset) {
+    return getJson("/api/reviews?limit=" + REVIEWS_PAGE + "&offset=" + offset).then(function (data) {
+      if (!data || !Array.isArray(data.reviews) || !data.summary || typeof data.summary !== "object") {
+        throw new Error("Resposta inesperada da API");
+      }
+      return { reviews: data.reviews.filter(validReview), summary: readSummary(data.summary), hasMore: data.hasMore === true };
+    });
+  }
+
+  /* Resolve com { ok, status, data }; rejeita só em falha de rede. */
+  function postReview(payload) {
+    return window.fetch("/api/reviews", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(payload)
+    }).then(function (response) {
+      const body = typeof response.json === "function"
+        ? response.json().catch(function () { return null; })
+        : Promise.resolve(null);
+      return body.then(function (data) {
+        return { ok: response.ok, status: response.status, data: data };
+      });
+    });
+  }
+
+  /* Quantas fotos novas cabem: aceita só imagens e até completar o limite. */
+  function limitPhotos(current, files, max) {
+    const list = Array.prototype.slice.call(files || []);
+    const images = list.filter(function (file) { return file && /^image\//.test(file.type || ""); });
+    const room = Math.max(0, max - current);
+    return {
+      accepted: images.slice(0, room),
+      ignored: Math.max(0, images.length - room),
+      notImage: list.length - images.length
+    };
+  }
+
+  function readAsDataUrl(file) {
+    return new Promise(function (resolve, reject) {
+      const reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result)); };
+      reader.onerror = function () { reject(reader.error || new Error("Falha ao ler a foto")); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  /* Reduz para no máximo 1280 px e converte em WebP 0.82 (JPEG se o navegador
+     não gerar WebP). Devolve uma URL data:, que a CSP aceita na pré-visualização. */
+  function resizeImage(file) {
+    return readAsDataUrl(file).then(function (source) {
+      return new Promise(function (resolve, reject) {
+        const img = new Image();
+        img.onload = function () {
+          const width = img.naturalWidth;
+          const height = img.naturalHeight;
+          if (!width || !height) {
+            reject(new Error("Foto vazia"));
+            return;
+          }
+          const scale = Math.min(1, REVIEW_PHOTO_MAX_PX / Math.max(width, height));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(width * scale));
+          canvas.height = Math.max(1, Math.round(height * scale));
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            reject(new Error("Canvas indisponível"));
+            return;
+          }
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          let data = canvas.toDataURL("image/webp", REVIEW_PHOTO_QUALITY);
+          if (data.indexOf("data:image/webp") !== 0) {
+            /* JPEG não tem transparência: fundo branco no lugar do preto. */
+            ctx.globalCompositeOperation = "destination-over";
+            ctx.fillStyle = "#FFFFFF";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            data = canvas.toDataURL("image/jpeg", REVIEW_PHOTO_QUALITY);
+          }
+          resolve(data);
+        };
+        img.onerror = function () { reject(new Error("Foto ilegível")); };
+        img.src = source;
+      });
+    });
+  }
+
+  function openDialog(dialog) {
+    if (typeof dialog.showModal === "function") {
+      if (!dialog.open) dialog.showModal();
+    } else {
+      dialog.setAttribute("open", "");
+    }
+  }
+
+  function closeDialog(dialog) {
+    if (typeof dialog.close === "function") {
+      if (dialog.open) dialog.close();
+    } else {
+      dialog.removeAttribute("open");
+    }
+  }
+
+  function isDialogOpen(dialog) {
+    return dialog.hasAttribute("open");
+  }
+
+  function starIcons(count, className) {
+    const box = el("span", { class: className, "aria-hidden": "true" });
+    for (let i = 0; i < count; i += 1) box.append(icon("star"));
+    return box;
+  }
+
+  /* Estrelas de uma nota inteira: acesas + apagadas, com o texto para leitores de tela. */
+  function ratingStars(rating, className) {
+    return el("span", { class: "stars " + className }, [
+      starIcons(rating, "stars__on"),
+      starIcons(5 - rating, "stars__off"),
+      el("span", { class: "sr-only", text: "Nota " + rating + " de 5" })
+    ]);
+  }
+
+  /* Resumo: média grande, estrelas proporcionais, total e barras de 5 a 1. */
+  function reviewSummary(summary, action) {
+    const average = summary.average === null ? null : averageFormat.format(summary.average);
+    const meter = el("span", { class: "stars-meter", "aria-hidden": "true" }, [
+      starIcons(5, "stars-meter__base"),
+      starIcons(5, "stars-meter__fill")
+    ]);
+    meter.style.setProperty("--v", String(summary.average === null ? 0 : summary.average / 5));
+
+    const score = el("div", { class: "reviews-score" }, [
+      el("p", { class: "reviews-score__value" }, [
+        el("span", { "aria-hidden": "true", text: average || "–" }),
+        el("span", { class: "sr-only", text: average ? "Média " + average + " de 5" : "Sem média" })
+      ]),
+      meter,
+      el("p", { class: "reviews-score__count", text: reviewCountText(summary.count) })
+    ]);
+
+    const rows = [];
+    for (let n = 5; n >= 1; n -= 1) {
+      const value = summary.distribution[n];
+      const bar = el("span", { class: "reviews-dist__bar", "aria-hidden": "true" }, [el("span", { class: "reviews-dist__fill" })]);
+      bar.style.setProperty("--v", String(summary.count ? value / summary.count : 0));
+      rows.push(el("li", { class: "reviews-dist__row", "data-stars": n }, [
+        el("span", { class: "reviews-dist__label" }, [
+          String(n),
+          icon("star"),
+          el("span", { class: "sr-only", text: n === 1 ? " estrela:" : " estrelas:" })
+        ]),
+        bar,
+        el("span", { class: "reviews-dist__count" }, [
+          intFormat.format(value),
+          el("span", { class: "sr-only", text: value === 1 ? " avaliação" : " avaliações" })
+        ])
+      ]));
+    }
+
+    const box = el("div", { class: "reviews-summary" }, [
+      score,
+      el("ul", { class: "reviews-dist", "aria-label": "Distribuição das notas" }, rows)
+    ]);
+    if (action) box.append(el("div", { class: "reviews-summary__action" }, [action]));
+    return box;
+  }
+
+  function reviewCard(review, openPhoto) {
+    const author = review.author.trim();
+    const card = el("article", { class: "review-card", tabindex: "-1", "data-review-id": review.id });
+    card.append(el("header", { class: "review-card__head" }, [
+      el("h3", { class: "review-card__author", text: author }),
+      ratingStars(review.rating, "review-card__stars")
+    ]));
+    if (review.product && hasText(review.product.name)) {
+      card.append(el("p", { class: "review-card__product" }, [
+        el("span", { class: "sr-only", text: "Produto: " }),
+        review.product.name.trim()
+      ]));
+    }
+    if (hasText(review.comment)) {
+      card.append(el("p", { class: "review-card__comment", text: review.comment.trim() }));
+    }
+
+    const images = (Array.isArray(review.images) ? review.images : []).filter(function (image) {
+      return image && localUrl(image.url);
+    }).slice(0, REVIEW_MAX_PHOTOS);
+    if (images.length) {
+      const list = el("ul", { class: "review-card__photos", "aria-label": "Fotos de " + author });
+      images.forEach(function (image, i) {
+        const label = "Foto " + (i + 1) + " de " + author;
+        const link = el("a", {
+          class: "review-card__photo",
+          href: image.url,
+          target: "_blank",
+          rel: "noopener",
+          "aria-label": "Ampliar " + label.charAt(0).toLowerCase() + label.slice(1)
+        });
+        const img = el("img", { src: image.url, alt: "", loading: "lazy", decoding: "async", width: 160, height: 160 });
+        const item = el("li", null, [link]);
+        img.addEventListener("error", function () { item.remove(); }, { once: true });
+        link.append(img);
+        link.addEventListener("click", function (event) {
+          if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && openPhoto(image.url, label)) {
+            event.preventDefault();
+          }
+        });
+        list.append(item);
+      });
+      card.append(list);
+    }
+
+    if (hasText(review.createdAt)) {
+      card.append(el("p", { class: "review-card__date" }, [
+        el("time", { datetime: review.createdAt, text: formatDate(review.createdAt) })
+      ]));
+    }
+    return el("li", { class: "review-list__item" }, [card]);
+  }
+
+  /* Convite da seção sem avaliações. withForm: a API está no ar e o formulário
+     é oferecido; senão, o relato vai pelo WhatsApp. */
+  function reviewsInvite(withForm, openButton) {
+    const steps = withForm
+      ? [
+        ["Comprou", "Escolheu o LED na JampaLeds."],
+        ["Instalou", "Colocou no carro, na moto ou em outro veículo."],
+        ["Avalia aqui", "Dá a nota, conta como ficou e, se quiser, manda fotos."]
+      ]
+      : [
+        ["Comprou", "Escolheu o LED na JampaLeds."],
+        ["Instalou", "Colocou no carro, na moto ou em outro veículo."],
+        ["Conta como ficou", "Manda pelo WhatsApp o produto, o veículo e o que achou."]
+      ];
+    return el("div", { class: "reviews-empty" }, [
+      el("div", { class: "reviews-empty__intro" }, [
+        el("p", {
+          class: "reviews-empty__title",
+          text: withForm ? "Seja o primeiro a avaliar a JampaLeds." : "A JampaLeds está reunindo as primeiras avaliações de clientes."
+        }),
+        el("p", {
+          class: "reviews-empty__text",
+          text: withForm
+            ? "Ainda não há avaliações publicadas. Se você já comprou, conte como ficou no seu veículo."
+            : "Ainda não há avaliações publicadas aqui. Se você já comprou, o seu relato pode ser um dos primeiros."
+        })
+      ]),
+      el("ol", { class: "reviews-steps", "aria-label": "Como enviar sua avaliação" }, steps.map(function (step, i) {
+        return el("li", { class: "reviews-steps__item" }, [
+          el("span", { class: "reviews-steps__num", "aria-hidden": "true", text: String(i + 1) }),
+          el("span", { class: "reviews-steps__title", text: step[0] }),
+          el("span", { class: "reviews-steps__text", text: step[1] })
+        ]);
+      })),
+      withForm ? openButton : waAnchor("Enviar minha avaliação", MSG.review, "btn btn--primary btn--wa reviews-empty__cta", true, "reviews")
+    ]);
+  }
+
+  /* Opções do <select> de produto: só produtos ativos da API (id inteiro),
+     agrupados por categoria na ordem do catálogo, nomes em ordem alfabética. */
+  function productOptions(select, data) {
+    const products = (data && Array.isArray(data.products) ? data.products : []).filter(function (p) {
+      return p && Number.isInteger(p.id) && p.id > 0 && hasText(p.name) && p.active !== false;
+    });
+    const current = select.value;
+    const groups = [];
+    const bySlug = {};
+    function group(slug, name) {
+      if (!bySlug[slug]) {
+        bySlug[slug] = { name: name, items: [] };
+        groups.push(bySlug[slug]);
+      }
+      return bySlug[slug];
+    }
+    (data && Array.isArray(data.categories) ? data.categories : []).forEach(function (c) {
+      if (c && hasText(c.slug) && hasText(c.name)) group(c.slug, c.name);
+    });
+    products.forEach(function (p) {
+      const category = p.category && hasText(p.category.slug) ? p.category : null;
+      (category ? group(category.slug, category.name) : group("", "Outros")).items.push(p);
+    });
+
+    const used = groups.filter(function (g) { return g.items.length; });
+    const options = [el("option", { value: "", text: products.length ? "Escolha o produto" : "Nenhum produto disponível no momento" })];
+    used.forEach(function (g) {
+      const items = g.items.slice().sort(function (a, b) {
+        return a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
+      }).map(function (p) {
+        return el("option", { value: p.id, text: p.name.trim() });
+      });
+      if (used.length === 1 && g === bySlug[""]) options.push.apply(options, items);
+      else options.push(el("optgroup", { label: g.name.trim() }, items));
+    });
+    select.replaceChildren.apply(select, options);
+    select.value = current;
+    if (select.value !== current) select.value = "";
+  }
+
+  /* Formulário "Avaliar produto" (dentro de <dialog>). onCreated(review) recebe
+     a avaliação publicada; api.resizeImage pode ser trocado nos testes. */
+  function initReviewForm(dialog, api, onCreated) {
+    const form = dialog.querySelector("[data-review-form]");
+    if (!form) return null;
+    const name = form.querySelector("#review-nome");
+    const product = form.querySelector("#review-produto");
+    const ratingGroup = form.querySelector("[data-rating]");
+    const radios = Array.prototype.slice.call(form.querySelectorAll('input[name="rating"]'));
+    const ratingText = form.querySelector("[data-rating-text]");
+    const comment = form.querySelector("#review-comentario");
+    const counter = form.querySelector("#review-comentario-contador");
+    const photosInput = form.querySelector("#review-fotos");
+    const photosAdd = form.querySelector("[data-review-photos-add]");
+    const photosList = form.querySelector("[data-review-photos]");
+    const photosCount = form.querySelector("[data-review-photos-count]");
+    const website = form.querySelector("#review-website");
+    const submit = form.querySelector("[data-review-submit]");
+    const status = form.querySelector("[data-review-form-status]");
+    if (!name || !product || !ratingGroup || radios.length !== 5 || !comment || !photosInput || !photosList || !submit) return null;
+
+    const submitLabel = submit.textContent;
+    const fields = {
+      author: { input: name, focus: name },
+      productId: { input: product, focus: product },
+      rating: { input: ratingGroup, focus: radios[0] },
+      comment: { input: comment, focus: comment },
+      images: { input: photosInput, focus: photosInput }
+    };
+    Object.keys(fields).forEach(function (key) {
+      const ids = (fields[key].input.getAttribute("aria-describedby") || "").split(/\s+/);
+      fields[key].error = document.getElementById(ids[ids.length - 1]);
+    });
+
+    let photos = [];
+    let pending = Promise.resolve();
+    let sending = false;
+    let hoverValue = 0;
+    let opener = null;
+
+    function rating() {
+      const checked = radios.filter(function (r) { return r.checked; })[0];
+      return checked ? Number(checked.value) : 0;
+    }
+
+    function paintStars() {
+      const value = hoverValue || rating();
+      radios.forEach(function (radio) {
+        radio.parentNode.classList.toggle("is-on", Number(radio.value) <= value);
+      });
+      if (ratingText) ratingText.textContent = value ? value + " de 5" : "Escolha de 1 a 5 estrelas";
+    }
+
+    function updateCounter() {
+      if (counter) counter.textContent = comment.value.replace(/\r\n?/g, "\n").length + " de " + REVIEW_COMMENT_MAX + " caracteres";
+    }
+
+    function setStatus(text) {
+      if (status) status.textContent = text || "";
+    }
+
+    function setError(key, message) {
+      const field = fields[key];
+      if (!field) return;
+      if (message) field.input.setAttribute("aria-invalid", "true");
+      else field.input.removeAttribute("aria-invalid");
+      if (field.error) {
+        field.error.textContent = message || "";
+        field.error.hidden = !message;
+      }
+    }
+
+    function check() {
+      const errors = {};
+      const author = name.value.trim();
+      if (!author) errors.author = "Informe o seu nome.";
+      else if (CONTROL_RE.test(author)) errors.author = CONTROL_MESSAGE;
+      else if (!VISIBLE_RE.test(author)) errors.author = "O nome precisa ter pelo menos um caractere visível.";
+      else if (author.length < 2 || author.length > REVIEW_AUTHOR_MAX) errors.author = "O nome deve ter de 2 a " + REVIEW_AUTHOR_MAX + " caracteres.";
+
+      if (!/^[1-9]\d*$/.test(product.value)) errors.productId = "Escolha um produto da lista.";
+      if (!rating()) errors.rating = "Escolha uma nota de 1 a 5 estrelas.";
+
+      const text = comment.value.replace(/\r\n?/g, "\n");
+      if (CONTROL_EXCEPT_LINES_RE.test(text)) errors.comment = CONTROL_MESSAGE;
+      else if (text.trim().length > REVIEW_COMMENT_MAX) errors.comment = "O comentário deve ter até " + REVIEW_COMMENT_MAX + " caracteres.";
+
+      if (photos.length > REVIEW_MAX_PHOTOS) errors.images = "Envie no máximo " + REVIEW_MAX_PHOTOS + " fotos.";
+      return errors;
+    }
+
+    function showErrors(errors) {
+      const keys = Object.keys(fields);
+      keys.forEach(function (key) { setError(key, errors[key]); });
+      const invalid = keys.filter(function (key) { return errors[key]; });
+      if (invalid.length) {
+        setStatus(invalid.length === 1 ? "Corrija 1 campo para enviar." : "Corrija " + invalid.length + " campos para enviar.");
+        const field = fields[invalid[0]];
+        (invalid[0] === "rating" ? (radios[rating() - 1] || radios[0]) : field.focus).focus();
+      }
+      return invalid.length;
+    }
+
+    /* Depois do primeiro erro, o campo é revalidado enquanto a pessoa corrige. */
+    function recheck(key) {
+      if (fields[key].input.getAttribute("aria-invalid") === "true") setError(key, check()[key]);
+    }
+
+    name.addEventListener("input", function () { recheck("author"); });
+    product.addEventListener("change", function () { recheck("productId"); });
+    comment.addEventListener("input", function () {
+      updateCounter();
+      recheck("comment");
+    });
+
+    /* Estrelas: radios nativos. Setas, Home e End mudam a nota sem dar a volta. */
+    ratingGroup.addEventListener("change", function () {
+      paintStars();
+      recheck("rating");
+    });
+    ratingGroup.addEventListener("keydown", function (event) {
+      const target = event.target;
+      if (radios.indexOf(target) === -1) return;
+      const current = Number(target.value);
+      let next = null;
+      if (event.key === "ArrowRight" || event.key === "ArrowUp") next = Math.min(5, current + 1);
+      else if (event.key === "ArrowLeft" || event.key === "ArrowDown") next = Math.max(1, current - 1);
+      else if (event.key === "Home") next = 1;
+      else if (event.key === "End") next = 5;
+      if (next === null) return;
+      event.preventDefault();
+      const radio = radios[next - 1];
+      radio.focus();
+      if (!radio.checked) {
+        radio.checked = true;
+        radio.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+    ratingGroup.addEventListener("mouseover", function (event) {
+      const label = event.target.closest ? event.target.closest(".rating-input__star") : null;
+      const radio = label ? label.querySelector("input") : null;
+      hoverValue = radio ? Number(radio.value) : 0;
+      paintStars();
+    });
+    ratingGroup.addEventListener("mouseleave", function () {
+      hoverValue = 0;
+      paintStars();
+    });
+
+    /* ---- Fotos ---- */
+
+    function renderPhotos() {
+      photosList.replaceChildren();
+      photos.forEach(function (photo, i) {
+        const item = el("li", { class: "review-photos__item" });
+        if (photo.data) {
+          item.append(el("img", { src: photo.data, alt: "Foto " + (i + 1) + " selecionada", width: 96, height: 96 }));
+          const remove = el("button", {
+            type: "button",
+            class: "review-photos__remove",
+            "aria-label": "Remover foto " + (i + 1),
+            text: "×"
+          });
+          remove.addEventListener("click", function () {
+            photos.splice(photos.indexOf(photo), 1);
+            renderPhotos();
+            setError("images", "");
+            const buttons = photosList.querySelectorAll(".review-photos__remove");
+            (buttons[Math.min(i, buttons.length - 1)] || photosInput).focus();
+          });
+          item.append(remove);
+        } else {
+          item.classList.add("is-loading");
+          item.append(el("span", { class: "review-photos__wait", text: "Preparando…" }));
+        }
+        photosList.append(item);
+      });
+      photosList.hidden = !photos.length;
+      const full = photos.length >= REVIEW_MAX_PHOTOS;
+      photosInput.disabled = full;
+      if (photosAdd) photosAdd.classList.toggle("is-disabled", full);
+      if (photosCount) photosCount.textContent = photos.length + " de " + REVIEW_MAX_PHOTOS + " fotos";
+    }
+
+    function addFiles(files) {
+      const pick = limitPhotos(photos.length, files, REVIEW_MAX_PHOTOS);
+      const notes = [];
+      if (pick.notImage) notes.push("Escolha apenas arquivos de imagem.");
+      if (pick.ignored) notes.push("Você pode enviar até " + REVIEW_MAX_PHOTOS + " fotos; as demais foram ignoradas.");
+      let failed = 0;
+      const jobs = pick.accepted.map(function (file) {
+        const photo = { data: null };
+        photos.push(photo);
+        return Promise.resolve().then(function () {
+          return api.resizeImage(file);
+        }).then(function (data) {
+          if (typeof data !== "string" || !/^data:image\/(webp|jpeg|png);base64,/.test(data)) throw new Error("Formato inesperado");
+          photo.data = data;
+        }).catch(function () {
+          const index = photos.indexOf(photo);
+          if (index !== -1) photos.splice(index, 1);
+          failed += 1;
+        });
+      });
+      renderPhotos();
+      setError("images", "");
+      if (fields.images.error && notes.length) {
+        fields.images.error.textContent = notes.join(" ");
+        fields.images.error.hidden = false;
+      }
+      const done = Promise.all(jobs).then(function () {
+        renderPhotos();
+        if (failed) {
+          notes.push(failed === 1 ? "Não foi possível abrir 1 foto. Tente outra imagem." : "Não foi possível abrir " + failed + " fotos. Tente outras imagens.");
+          if (fields.images.error) {
+            fields.images.error.textContent = notes.join(" ");
+            fields.images.error.hidden = false;
+          }
+        }
+      });
+      pending = Promise.all([pending, done]);
+      return done;
+    }
+
+    photosInput.addEventListener("change", function () {
+      const files = Array.prototype.slice.call(photosInput.files || []);
+      if (files.length) addFiles(files);
+      try {
+        photosInput.value = "";
+      } catch (error) {
+        /* Alguns navegadores antigos não deixam limpar o campo de arquivo. */
+      }
+    });
+
+    /* ---- Envio ---- */
+
+    function setBusy(busy) {
+      submit.disabled = busy;
+      submit.textContent = busy ? "Enviando…" : submitLabel;
+      if (busy) form.setAttribute("aria-busy", "true");
+      else form.removeAttribute("aria-busy");
+    }
+
+    const SERVER_MESSAGES = {
+      403: "Não foi possível confirmar o envio por esta página. Recarregue a página e tente de novo.",
+      413: "As fotos ficaram grandes demais. Remova uma foto ou escolha outra imagem.",
+      415: "Formato de foto não aceito. Use JPEG, PNG ou WebP.",
+      429: "Você enviou muitas avaliações em pouco tempo. Aguarde alguns minutos e tente de novo."
+    };
+
+    function handleFailure(result) {
+      const error = result.data && result.data.error ? result.data.error : null;
+      if (result.status === 400 && error && error.code === "VALIDATION" && error.fields && typeof error.fields === "object") {
+        const known = {};
+        let unknown = false;
+        Object.keys(error.fields).forEach(function (key) {
+          if (fields[key]) known[key] = String(error.fields[key]);
+          else unknown = true;
+        });
+        if (Object.keys(known).length) showErrors(known);
+        if (unknown) setStatus("Não foi possível enviar a avaliação. Recarregue a página e tente de novo.");
+        return;
+      }
+      if (result.status === 413 || result.status === 415) setError("images", SERVER_MESSAGES[result.status]);
+      setStatus(SERVER_MESSAGES[result.status] || "Algo deu errado no servidor. Tente de novo em instantes.");
+    }
+
+    function reset() {
+      form.reset();
+      photos = [];
+      hoverValue = 0;
+      renderPhotos();
+      paintStars();
+      updateCounter();
+      Object.keys(fields).forEach(function (key) { setError(key, ""); });
+      setStatus("");
+    }
+
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      if (sending) return;
+      setStatus("");
+      if (showErrors(check())) return;
+      sending = true;
+      setBusy(true);
+      pending.then(function () {
+        const text = comment.value.replace(/\r\n?/g, "\n").trim();
+        return postReview({
+          author: name.value.trim(),
+          productId: Number(product.value),
+          rating: rating(),
+          comment: text || null,
+          images: photos.filter(function (p) { return p.data; }).map(function (p) { return p.data; }),
+          website: website ? website.value : ""
+        });
+      }).then(function (result) {
+        if (result.ok) {
+          const review = result.data && validReview(result.data.review) ? result.data.review : null;
+          reset();
+          close(false);
+          onCreated(review);
+          return;
+        }
+        handleFailure(result);
+      }, function () {
+        setStatus("Sem conexão com o servidor. Verifique a internet e tente de novo.");
+      }).then(function () {
+        sending = false;
+        setBusy(false);
+      });
+    });
+
+    function open(trigger) {
+      opener = trigger || null;
+      openDialog(dialog);
+      name.focus();
+    }
+
+    function close(restoreFocus) {
+      closeDialog(dialog);
+      if (restoreFocus !== false && opener && opener.isConnected) opener.focus();
+    }
+
+    dialog.querySelectorAll("[data-review-close]").forEach(function (button) {
+      button.addEventListener("click", function () { close(true); });
+    });
+    dialog.addEventListener("cancel", function () {
+      if (opener && opener.isConnected) window.setTimeout(function () { opener.focus(); }, 0);
+    });
+
+    renderPhotos();
+    paintStars();
+    updateCounter();
+    onCatalogData(function (data) { productOptions(product, data); });
+
+    return { open: open, close: close, addFiles: addFiles, isOpen: function () { return isDialogOpen(dialog); } };
+  }
+
   function initReviews() {
     const box = document.querySelector("[data-reviews]");
     if (!box) return;
-    const reviews = (Array.isArray(CFG.reviews) ? CFG.reviews : []).filter(function (r) {
-      return r && hasText(r.author) && hasText(r.text);
-    });
+    const notice = document.querySelector("[data-reviews-notice]");
+    const dialog = document.querySelector("[data-review-dialog]");
+    const photoDialog = document.querySelector("[data-review-photo]");
+    const photoImg = photoDialog ? photoDialog.querySelector("[data-photo-img]") : null;
+    const state = { reviews: [], summary: null, hasMore: false, loadingMore: false };
+    const view = { list: null, more: null, moreStatus: null };
+    const api = {
+      resizeImage: resizeImage,
+      limitPhotos: limitPhotos,
+      maxPhotos: REVIEW_MAX_PHOTOS,
+      reload: load,
+      form: null
+    };
+    window.JampaReviews = api;
 
-    if (!reviews.length) {
-      box.replaceChildren(el("div", { class: "reviews-empty" }, [
-        el("p", { class: "reviews-empty__title", text: "As primeiras avaliações de clientes vão aparecer aqui." }),
-        waAnchor("Já comprou? Envie sua avaliação", MSG.review, "text-link", true, "reviews")
-      ]));
-      return;
+    function openPhoto(url, label) {
+      if (!photoDialog || !photoImg || typeof photoDialog.showModal !== "function") return false;
+      photoImg.src = url;
+      photoImg.alt = label;
+      openDialog(photoDialog);
+      return true;
     }
 
-    const list = el("ul", { class: "review-list" });
-    reviews.forEach(function (review) {
-      const meta = el("p", { class: "review__meta" }, [el("cite", { class: "review__author", text: review.author })]);
-      const details = [];
-      if (hasText(review.source)) details.push(review.source);
-      if (hasText(review.date)) details.push(formatDate(review.date));
-      if (details.length) meta.append(el("span", { text: " · " + details.join(" · ") }));
+    if (photoDialog) {
+      photoDialog.addEventListener("click", function (event) {
+        if (event.target === photoDialog || event.target.closest("[data-photo-close]")) closeDialog(photoDialog);
+      });
+    }
 
-      const figure = el("figure", { class: "review" });
-      const rating = Number(review.rating);
-      if (review.rating !== null && review.rating !== undefined && rating >= 1 && rating <= 5) {
-        const rounded = Math.round(rating);
-        figure.append(el("p", { class: "review__rating" }, [
-          el("span", { "aria-hidden": "true", text: "★".repeat(rounded) + "☆".repeat(5 - rounded) }),
-          el("span", { class: "sr-only", text: "Nota " + rating + " de 5" })
-        ]));
+    function openButton(className) {
+      const button = el("button", { type: "button", class: className, "aria-haspopup": "dialog", "aria-controls": dialog.id || null });
+      button.append(icon("star"), el("span", { text: "Avaliar produto" }));
+      button.addEventListener("click", function () {
+        if (notice) notice.textContent = "";
+        api.form.open(button);
+      });
+      return button;
+    }
+
+    function setNotice(text) {
+      if (!notice) return;
+      notice.textContent = text;
+      if (text) notice.focus();
+    }
+
+    function renderUnavailable() {
+      box.removeAttribute("aria-busy");
+      box.replaceChildren(reviewsInvite(false));
+    }
+
+    function renderEmpty() {
+      box.replaceChildren(reviewsInvite(true, openButton("btn btn--primary reviews-empty__cta")));
+    }
+
+    function updateMore() {
+      if (!view.more) return;
+      view.more.hidden = !state.hasMore;
+      view.more.disabled = state.loadingMore;
+      view.more.textContent = state.loadingMore ? "Carregando…" : "Ver mais avaliações";
+    }
+
+    function renderList() {
+      if (!state.summary.count && !state.reviews.length) {
+        renderEmpty();
+        return;
       }
-      figure.append(el("blockquote", { class: "review__text" }, [el("p", { text: review.text })]));
-      figure.append(el("figcaption", null, [meta]));
-      list.append(el("li", null, [figure]));
-    });
-    box.replaceChildren(list);
+      view.list = el("ul", { class: "review-list", "aria-label": "Avaliações publicadas" }, state.reviews.map(function (review) {
+        return reviewCard(review, openPhoto);
+      }));
+      view.more = el("button", { type: "button", class: "btn btn--ghost reviews-more__btn", "data-reviews-more": true });
+      view.more.addEventListener("click", loadMore);
+      view.moreStatus = el("p", { class: "reviews-more__status", role: "status" });
+      updateMore();
+      box.replaceChildren(
+        reviewSummary(state.summary, openButton("btn btn--primary reviews-open")),
+        view.list,
+        el("div", { class: "reviews-more" }, [view.more, view.moreStatus])
+      );
+    }
+
+    function loadMore() {
+      if (state.loadingMore || !state.hasMore) return;
+      state.loadingMore = true;
+      if (view.moreStatus) view.moreStatus.textContent = "";
+      updateMore();
+      fetchReviews(state.reviews.length).then(function (page) {
+        const known = {};
+        state.reviews.forEach(function (r) { known[r.id] = true; });
+        const fresh = page.reviews.filter(function (r) { return !known[r.id]; });
+        state.reviews = state.reviews.concat(fresh);
+        state.hasMore = page.hasMore && fresh.length > 0;
+        const cards = fresh.map(function (review) { return reviewCard(review, openPhoto); });
+        cards.forEach(function (card) { view.list.append(card); });
+        if (cards.length) cards[0].querySelector(".review-card").focus();
+        if (view.moreStatus) {
+          view.moreStatus.textContent = fresh.length === 1 ? "Mais 1 avaliação carregada." : "Mais " + fresh.length + " avaliações carregadas.";
+        }
+      }, function () {
+        if (view.moreStatus) view.moreStatus.textContent = "Não foi possível carregar mais avaliações. Tente de novo.";
+      }).then(function () {
+        state.loadingMore = false;
+        updateMore();
+      });
+    }
+
+    function created(review) {
+      if (!review) {
+        load().then(function () { setNotice("Obrigado! Sua avaliação foi publicada."); });
+        return;
+      }
+      const summary = state.summary || { count: 0, average: null, distribution: emptyDistribution() };
+      summary.distribution[review.rating] += 1;
+      summary.count += 1;
+      summary.average = averageOf(summary.distribution, summary.count);
+      state.summary = summary;
+      state.reviews = [review].concat(state.reviews.filter(function (r) { return r.id !== review.id; }));
+      renderList();
+      setNotice("Obrigado! Sua avaliação foi publicada.");
+    }
+
+    function load() {
+      if (!isHttp || typeof window.fetch !== "function" || !dialog) {
+        renderUnavailable();
+        return Promise.resolve();
+      }
+      box.setAttribute("aria-busy", "true");
+      return fetchReviews(0).then(function (page) {
+        if (!api.form) api.form = initReviewForm(dialog, api, created);
+        if (!api.form) throw new Error("Formulário de avaliação ausente");
+        state.reviews = page.reviews;
+        state.summary = page.summary;
+        state.hasMore = page.hasMore;
+        state.loadingMore = false;
+        box.removeAttribute("aria-busy");
+        renderList();
+      }).catch(function () {
+        renderUnavailable();
+      });
+    }
+
+    load();
   }
 
   /* ---------- FAQ ---------- */

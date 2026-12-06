@@ -51,7 +51,12 @@
     categories: [],
     filters: { q: '', category: '', status: 'all', noImage: false, featured: false },
     categoryFilterEmpty: false,
+    reviews: [],
+    reviewsTotal: 0,
+    reviewsLoaded: false,
   };
+
+  const REVIEWS_PAGE = 50;
 
   /* ---------- Utilidades ---------- */
 
@@ -337,6 +342,9 @@
     state.productsLoaded = false;
     state.categories = [];
     state.filters = { q: '', category: '', status: 'all', noImage: false, featured: false };
+    state.reviews = [];
+    state.reviewsTotal = 0;
+    state.reviewsLoaded = false;
     bootView.hidden = true;
     appView.hidden = true;
     loginView.hidden = false;
@@ -443,8 +451,8 @@
 
   /* ---------- Roteamento ---------- */
 
-  const ROUTES = { painel: renderDashboard, produtos: enterProducts, categorias: enterCategories };
-  const TITLES = { painel: 'Painel', produtos: 'Produtos', categorias: 'Categorias' };
+  const ROUTES = { painel: renderDashboard, produtos: enterProducts, categorias: enterCategories, avaliacoes: enterReviews };
+  const TITLES = { painel: 'Painel', produtos: 'Produtos', categorias: 'Categorias', avaliacoes: 'Avaliações' };
 
   function parseHash() {
     const raw = location.hash.replace(/^#\/?/, '');
@@ -598,9 +606,31 @@
         h('a', { class: 'btn btn--ghost btn--sm', href: `#/produtos?editar=${item.id}`, 'aria-label': `Editar ${item.name}`, text: 'Editar' })))));
     }
     grid.append(recent);
+    grid.append(buildReviewsCard(stats.reviews));
 
     root.append(grid);
     return root;
+  }
+
+  /** O campo `stats.reviews` pode não vir (backend antigo): cada número vira "—". */
+  function buildReviewsCard(reviews) {
+    const r = reviews && typeof reviews === 'object' ? reviews : {};
+    const count = (value) => (Number.isFinite(value) ? String(value) : '—');
+    const total = (label, value) => h('div', { class: 'stat__total' },
+      h('span', { class: 'stat__value', text: value }), ' ',
+      h('span', { class: 'stat__label', text: label }));
+    return h('section', { class: 'card', 'aria-labelledby': 'dash-reviews' },
+      h('div', { class: 'section-head' },
+        h('h2', { class: 'section-title', id: 'dash-reviews', text: 'Avaliações de clientes' }),
+        h('a', { class: 'btn--link', href: '#/avaliacoes', text: 'Ver avaliações' })),
+      h('div', { class: 'totals' },
+        total('no total', count(r.total)),
+        total('média de 5', formatAverage(r.average)),
+        total('últimos 7 dias', count(r.last7d))));
+  }
+
+  function formatAverage(value) {
+    return Number.isFinite(value) ? value.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '—';
   }
 
   function buildGuide(totalCategories, totalProducts, withoutImage) {
@@ -1714,6 +1744,178 @@
       categoryForm.removeAttribute('aria-busy');
     }
   });
+
+  /* ---------- 6. Avaliações ---------- */
+
+  const reviewList = $('#review-list');
+  const reviewCount = $('#review-count');
+  const reviewMoreWrap = $('#review-more-wrap');
+  const reviewMore = $('#review-more');
+  let reviewsRequest = 0;
+
+  async function enterReviews() {
+    await loadReviews();
+  }
+
+  /** Primeira página. Conteúdo de visitantes: só textContent (via h({ text })). */
+  async function loadReviews() {
+    const request = ++reviewsRequest;
+    state.reviewsLoaded = false;
+    reviewList.setAttribute('aria-busy', 'true');
+    reviewCount.textContent = '';
+    reviewMoreWrap.hidden = true;
+    reviewList.replaceChildren(h('p', { class: 'sr-only', text: 'Carregando avaliações…' }),
+      h('div', { class: 'skeleton-list', 'aria-hidden': 'true' }, Array.from({ length: 3 }, () => h('span', { class: 'skeleton skeleton--review' }))));
+    try {
+      const data = await api('GET', `/api/admin/reviews?limit=${REVIEWS_PAGE}&offset=0`);
+      if (request !== reviewsRequest) return;
+      state.reviews = data.reviews || [];
+      state.reviewsTotal = Number.isFinite(data.total) ? data.total : state.reviews.length;
+      state.reviewsLoaded = true;
+      reviewList.removeAttribute('aria-busy');
+      renderReviews();
+    } catch (err) {
+      if (request !== reviewsRequest || err.status === 401) return;
+      reviewList.removeAttribute('aria-busy');
+      reviewList.replaceChildren(errorState(
+        err.status === 0 ? `Não foi possível carregar as avaliações. ${MSG.network}` : 'Não foi possível carregar as avaliações.',
+        loadReviews));
+    }
+  }
+
+  reviewMore.addEventListener('click', async () => {
+    const request = reviewsRequest;
+    setBusy(reviewMore, true, 'Carregando…');
+    try {
+      const data = await api('GET', `/api/admin/reviews?limit=${REVIEWS_PAGE}&offset=${state.reviews.length}`);
+      if (request !== reviewsRequest) return;
+      const known = new Set(state.reviews.map((item) => item.id));
+      const added = (data.reviews || []).filter((item) => !known.has(item.id));
+      state.reviews.push(...added);
+      if (Number.isFinite(data.total)) state.reviewsTotal = data.total;
+      if (!added.length) state.reviewsTotal = state.reviews.length;
+      setBusy(reviewMore, false);
+      renderReviews();
+      const first = added.length && reviewElement(added[0].id);
+      if (first) $('.review__author', first).focus();
+      else $('#view-avaliacoes .page-title').focus();
+    } catch (err) {
+      setBusy(reviewMore, false);
+      if (err.status !== 401) toast(err.message, 'error');
+    }
+  });
+
+  function reviewElement(id) {
+    return $$('#review-list [data-review-id]').find((el) => el.dataset.reviewId === String(id)) || null;
+  }
+
+  function updateReviewCount() {
+    const total = state.reviewsTotal;
+    const shown = state.reviews.length;
+    reviewCount.textContent = !total ? '' : shown < total
+      ? `${plural(total, 'avaliação', 'avaliações')}, mostrando ${shown}`
+      : plural(total, 'avaliação', 'avaliações');
+    reviewMoreWrap.hidden = shown >= total;
+  }
+
+  function renderReviews() {
+    if (!state.reviewsLoaded) return;
+    updateReviewCount();
+    if (!state.reviews.length) {
+      reviewList.replaceChildren(h('div', { class: 'state' },
+        h('p', { class: 'state__title', text: 'Nenhuma avaliação recebida ainda.' }),
+        h('p', { class: 'state__text', text: 'As avaliações enviadas pelos clientes no site aparecem aqui.' })));
+      return;
+    }
+    reviewList.replaceChildren(h('ul', { class: 'reviews', 'aria-label': 'Avaliações recebidas' }, state.reviews.map(reviewItem)));
+  }
+
+  function ratingStars(value) {
+    const n = Math.min(5, Math.max(0, Math.round(Number(value) || 0)));
+    return h('span', { class: 'rating' },
+      h('span', { class: 'rating__stars', 'aria-hidden': 'true' },
+        h('span', { class: 'rating__on', text: '★'.repeat(n) }),
+        h('span', { class: 'rating__off', text: '★'.repeat(5 - n) })),
+      h('span', { class: 'sr-only', text: `${n} de 5` }));
+  }
+
+  /** Só caminhos locais de upload viram src/href (o JSON vem do servidor, mas a URL nasce de envio público). */
+  function safeImageUrl(url) {
+    return typeof url === 'string' && /^\/uploads\/[A-Za-z0-9/_.-]+$/.test(url) && !url.includes('..') ? url : null;
+  }
+
+  function reviewItem(review) {
+    const author = String(review.author || '');
+    const product = review.product || {};
+    const deletedProduct = product.id == null;
+    const images = (review.images || []).map((img) => img && safeImageUrl(img.url)).filter(Boolean);
+
+    const deleteBtn = h('button', { class: 'btn btn--danger-ghost btn--sm', type: 'button', 'aria-label': `Excluir avaliação de ${author}`, text: 'Excluir' });
+    deleteBtn.addEventListener('click', () => deleteReview(review, deleteBtn));
+
+    const photos = images.length
+      ? h('ul', { class: 'review__photos', 'aria-label': 'Fotos enviadas' }, images.map((url, i) => h('li', null,
+        h('a', { class: 'review__photo', href: url, target: '_blank', rel: 'noopener' },
+          h('img', { src: url, alt: '', width: 64, height: 64, loading: 'lazy', decoding: 'async' }),
+          h('span', { class: 'sr-only', text: `Foto ${i + 1} de ${images.length} enviada por ${author} (abre em nova aba)` })))))
+      : null;
+
+    return h('li', { class: 'review card', 'data-review-id': String(review.id) },
+      h('div', { class: 'review__head' },
+        h('h2', { class: 'review__author', tabindex: '-1', text: author }),
+        ratingStars(review.rating)),
+      h('p', { class: 'review__product' },
+        h('span', { class: 'sr-only', text: 'Produto: ' }),
+        h('span', { text: product.name || 'Produto sem nome' }),
+        deletedProduct ? h('span', { class: 'muted', text: ' (produto excluído)' }) : null),
+      review.comment
+        ? h('p', { class: 'review__comment', text: review.comment })
+        : h('p', { class: 'review__comment review__comment--empty', text: 'sem comentário' }),
+      photos,
+      h('div', { class: 'review__foot' },
+        h('time', { class: 'review__date', datetime: review.createdAt || null, text: formatDate(review.createdAt) }),
+        deleteBtn));
+  }
+
+  async function deleteReview(review, button) {
+    if (button.disabled) return;
+    const author = String(review.author || '');
+    let alreadyGone = false;
+    setBusy(button, true);
+    const deleted = await confirmAction({
+      title: 'Excluir avaliação',
+      text: `Excluir a avaliação de "${author}"? A exclusão é permanente: a avaliação some do site e as fotos enviadas são apagadas.`,
+      okLabel: 'Excluir avaliação',
+      action: async () => {
+        try {
+          await api('DELETE', `/api/admin/reviews/${review.id}`);
+        } catch (err) {
+          if (!(err instanceof ApiError) || err.status !== 404) throw err;
+          alreadyGone = true;
+        }
+      },
+    });
+    if (!deleted) {
+      if (button.isConnected) {
+        setBusy(button, false);
+        button.focus();
+      }
+      return;
+    }
+
+    const index = state.reviews.findIndex((item) => item.id === review.id);
+    const items = $$('#review-list [data-review-id]');
+    const neighbor = items[index + 1] || items[index - 1];
+    const neighborId = neighbor ? neighbor.dataset.reviewId : null;
+    if (index >= 0) state.reviews.splice(index, 1);
+    state.reviewsTotal = Math.max(state.reviews.length, state.reviewsTotal - 1);
+    renderReviews();
+    toast(alreadyGone ? 'Essa avaliação já tinha sido excluída.' : 'Avaliação excluída.');
+
+    const next = neighborId && reviewElement(neighborId);
+    if (next) $('.btn--danger-ghost', next).focus();
+    else $('#view-avaliacoes .page-title').focus();
+  }
 
   /* ---------- Atalhos de teclado ---------- */
 

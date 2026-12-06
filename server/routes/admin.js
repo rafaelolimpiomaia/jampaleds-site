@@ -1,4 +1,4 @@
-// API do painel: estatísticas, CRUD de produtos e categorias e imagens. Exige sessão; mutações exigem CSRF.
+// API do painel: estatísticas, CRUD de produtos e categorias, imagens e avaliações. Exige sessão; mutações exigem CSRF.
 import { requireCsrf, requireSession } from '../auth.js';
 import {
   getCategory, getProduct, getProductRow, insertCategory, insertProduct, listCategories, listProducts,
@@ -8,6 +8,7 @@ import { IMAGE_BODY_LIMIT } from '../config.js';
 import { nowIso } from '../db.js';
 import { HttpError, parseId, readJson, sendJson, sendNoContent } from '../http-utils.js';
 import { decodeImageDataUrl, deleteImageFile } from '../images.js';
+import { countReviews, deleteReview, listReviews, readPagination, reviewStats } from '../reviews.js';
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -22,6 +23,7 @@ function guarded(handler) {
 
 const productId = (params) => parseId(params.id, 'Produto não encontrado.');
 const categoryId = (params) => parseId(params.id, 'Categoria não encontrada.');
+const reviewId = (params) => parseId(params.id, 'Avaliação não encontrada.');
 
 function requireProductRow(db, id) {
   const row = getProductRow(db, id);
@@ -65,6 +67,7 @@ function getStats(db) {
       topProducts: topProducts.map((r) => ({ id: r.id, name: r.name, count: r.count })),
     },
     recent: recent.map((r) => ({ id: r.id, name: r.name, updatedAt: r.updated_at })),
+    reviews: reviewStats(db),
   };
 }
 
@@ -167,6 +170,17 @@ export function registerAdminRoutes(router) {
       throw new HttpError('CONFLICT', 'A categoria ainda tem produtos. Mova ou exclua os produtos antes.');
     }
     db.prepare('DELETE FROM categories WHERE id = ?').run(id);
+    sendNoContent(res);
+  }));
+
+  // Avaliações
+  router.add('GET', '/api/admin/reviews', guarded((req, res, { db, url }) => {
+    const { limit, offset } = readPagination(url, { def: 50, max: 100 });
+    sendJson(res, 200, { reviews: listReviews(db, { limit, offset }), total: countReviews(db) });
+  }));
+
+  router.add('DELETE', '/api/admin/reviews/:id', guarded((req, res, { db, params, uploadsDir }) => {
+    deleteReview(db, uploadsDir, reviewId(params));
     sendNoContent(res);
   }));
 }

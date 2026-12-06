@@ -19,26 +19,31 @@ export function uniqueSlug(db, table, name, excludeId = null) {
   return candidate;
 }
 
-function validationError(fields) {
+export function validationError(fields) {
   return new HttpError('VALIDATION', 'Verifique os campos informados.', { fields });
 }
 
 // Caracteres de controle C0 e DEL (o SQLite trunca o texto no NUL). A descrição aceita \n e \t.
-const CONTROL_RE = /[\u0000-\u001f\u007f]/;
-const CONTROL_EXCEPT_LINES_RE = /[\u0000-\u0008\u000b-\u001f\u007f]/;
-const CONTROL_MESSAGE = 'Remova os caracteres de controle (invisíveis) do texto.';
+export const CONTROL_RE = /[\u0000-\u001f\u007f]/;
+export const CONTROL_EXCEPT_LINES_RE = /[\u0000-\u0008\u000b-\u001f\u007f]/;
+// Controles bidi (U+202A–U+202E, U+2066–U+2069): proibidos em nomes e comentários.
+export const BIDI_RE = /[\u202a-\u202e\u2066-\u2069]/;
+// Nomes também recusam as marcas de direção (U+200E, U+200F, U+061C) e os separadores U+2028/U+2029.
+export const NAME_FORMAT_RE = /[\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c\u2028\u2029]/;
+export const CONTROL_MESSAGE = 'Remova os caracteres de controle (invisíveis) do texto.';
 // Caractere visível: não é espaço/separador, controle, formatação (U+200B...), marca solta nem "preenchimento".
-const VISIBLE_RE = /[^\s\p{Z}\p{Cc}\p{Cf}\p{M}\u115f\u1160\u2800\u3164\uffa0]/u;
+export const VISIBLE_RE = /[^\s\p{Z}\p{Cc}\p{Cf}\p{M}\u115f\u1160\u2800\u3164\uffa0]/u;
 
-function readName(value, fields) {
+/** Lê um nome (sem espaços nas pontas, sem controle nem bidi, com caractere visível). `key` e `max` servem a outros campos de nome. */
+export function readName(value, fields, { key = 'name', max = 120 } = {}) {
   if (typeof value !== 'string') {
-    fields.name = 'Informe o nome.';
+    fields[key] = 'Informe o nome.';
     return undefined;
   }
   const name = value.trim();
-  if (CONTROL_RE.test(name)) fields.name = CONTROL_MESSAGE;
-  else if (!VISIBLE_RE.test(name)) fields.name = 'O nome precisa ter pelo menos um caractere visível.';
-  else if (name.length < 2 || name.length > 120) fields.name = 'O nome deve ter de 2 a 120 caracteres.';
+  if (CONTROL_RE.test(name) || NAME_FORMAT_RE.test(value)) fields[key] = CONTROL_MESSAGE;
+  else if (!VISIBLE_RE.test(name)) fields[key] = 'O nome precisa ter pelo menos um caractere visível.';
+  else if (name.length < 2 || name.length > max) fields[key] = `O nome deve ter de 2 a ${max} caracteres.`;
   return name;
 }
 

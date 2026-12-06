@@ -2,7 +2,8 @@
  * Configuração da landing page da JampaLeds (LED automotivo).
  *
  * Este é o único arquivo que precisa ser editado para mudar contatos, textos
- * de mensagens do WhatsApp, perguntas frequentes, avaliações e galeria.
+ * de mensagens do WhatsApp, perguntas frequentes e galeria. As avaliações de
+ * clientes não ficam aqui: vêm do servidor (GET /api/reviews).
  *
  * Regra geral: campos com valor null NÃO aparecem no site. Assim que um dado
  * real for confirmado pela loja, basta trocar o null pelo valor.
@@ -59,7 +60,7 @@ window.JAMPA_CONFIG = {
     catalogEmpty: "Olá! Vi no site que o catálogo está sendo atualizado. Quais LEDs vocês têm para o meu veículo? Modelo/ano: ",
     search: "Olá! Procurei por \"{TERMO}\" no site da JampaLeds e não encontrei. Vocês têm algo parecido? Modelo/ano do veículo: ",
     faq: "Olá! Vi no site da JampaLeds a pergunta \"{PERGUNTA}\" e gostaria de confirmar essa informação.",
-    review: "Olá! Comprei na JampaLeds e gostaria de deixar minha avaliação.",
+    review: "Olá! Comprei na JampaLeds e gostaria de deixar minha avaliação. Produto e veículo: ",
     contact: "Olá! Encontrei o contato da JampaLeds pelo site e gostaria de atendimento.",
     finalCta: "Olá! Quero trocar a iluminação do meu veículo e gostaria da ajuda da JampaLeds. Modelo/ano: ",
     floating: "Olá! Vim pelo site da JampaLeds.",
@@ -98,18 +99,6 @@ window.JAMPA_CONFIG = {
       answer: "Pelo WhatsApp (83) 98703-0318: envie o nome do produto e o modelo do veículo e a JampaLeds confirma a disponibilidade."
     }
   ],
-
-  /* Avaliações de clientes REAIS. Enquanto a lista estiver vazia, o site mostra
-     um espaço reservado discreto com convite para enviar um relato.
-     Formato de cada item:
-     {
-       author: "Nome do cliente",          // obrigatório
-       text: "Relato do cliente",          // obrigatório
-       rating: 5,                          // nota de 1 a 5 ou null
-       source: "Google",                   // onde foi publicada ou null
-       date: "2026-11-20"                  // data (AAAA-MM-DD) ou null
-     } */
-  reviews: [],
 
   /* Galeria de imagens ilustrativas (referências, não são fotos dos produtos da loja).
      src: endereço da imagem principal.

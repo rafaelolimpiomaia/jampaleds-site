@@ -1,15 +1,16 @@
-// Imagens de produto: decodificação do data URL, checagem por magic bytes, gravação e exclusão segura.
+// Imagens de produto e de avaliações: decodificação do data URL, checagem por magic bytes, gravação e exclusão segura.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { IMAGE_MAX_BYTES, getUploadsDir } from './config.js';
 import { HttpError } from './http-utils.js';
 
-// No banco, o caminho é relativo à raiz servida: "uploads/products/<arquivo>".
+// No banco, o caminho é relativo à raiz servida: "uploads/products/<arquivo>" ou "uploads/reviews/<arquivo>".
 const DB_PREFIX = 'uploads/';
 
 export function ensureUploadDirs(uploadsDir = getUploadsDir()) {
   fs.mkdirSync(path.join(uploadsDir, 'products'), { recursive: true });
+  fs.mkdirSync(path.join(uploadsDir, 'reviews'), { recursive: true });
 }
 
 /** Identifica o tipo real pelos primeiros bytes. */
@@ -58,12 +59,22 @@ export function resolveImagePath(uploadsDir, relPath) {
   return resolved.startsWith(root + path.sep) ? resolved : null;
 }
 
-/** Grava a imagem com nome gerado no servidor e devolve o caminho guardado no banco. */
-export function saveProductImage(uploadsDir, productId, buf, ext) {
+/** Grava a imagem em uploads/<folder> com nome "<id>-<hex8>.<ext>" e devolve o caminho guardado no banco. */
+function saveUploadedImage(uploadsDir, folder, ownerId, buf, ext) {
   ensureUploadDirs(uploadsDir);
-  const fileName = `${productId}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
-  fs.writeFileSync(path.join(uploadsDir, 'products', fileName), buf, { flag: 'wx' });
-  return `${DB_PREFIX}products/${fileName}`;
+  const fileName = `${ownerId}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
+  fs.writeFileSync(path.join(uploadsDir, folder, fileName), buf, { flag: 'wx' });
+  return `${DB_PREFIX}${folder}/${fileName}`;
+}
+
+/** Grava a imagem do produto com nome gerado no servidor e devolve o caminho guardado no banco. */
+export function saveProductImage(uploadsDir, productId, buf, ext) {
+  return saveUploadedImage(uploadsDir, 'products', productId, buf, ext);
+}
+
+/** Grava a foto da avaliação com nome gerado no servidor e devolve o caminho guardado no banco. */
+export function saveReviewImage(uploadsDir, reviewId, buf, ext) {
+  return saveUploadedImage(uploadsDir, 'reviews', reviewId, buf, ext);
 }
 
 /** Apaga o arquivo só se o caminho resolvido estiver dentro do diretório de uploads. */

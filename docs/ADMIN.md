@@ -64,6 +64,18 @@ Escreva só informações confirmadas. Se não souber algo, deixe em branco.
 - **Categorias vazias:** categorias sem produto (não aparecem no site). Clique para ver.
 - **Atualizados recentemente:** últimos produtos editados, com atalho para **Editar**.
 
+## Avaliações
+
+Menu **Avaliações** (`#/avaliacoes`). Os clientes avaliam pelo próprio site, no botão "Avaliar produto", e a avaliação é publicada na hora, sem aprovação. Por isso a moderação é feita aqui, excluindo o que não deve ficar.
+
+- **O que aparece:** todas as avaliações, das mais recentes para as mais antigas, com nome, nota, produto, comentário, fotos (até 3) e data.
+- **Excluir:** clique em **Excluir** e confirme. A exclusão é permanente: apaga a avaliação e as fotos, sem como desfazer.
+- Não há edição: o painel só lista e exclui.
+- Não são guardados IP, e-mail nem telefone de quem avalia.
+- Se o produto avaliado for excluído depois, a avaliação continua com o nome que ele tinha.
+
+No painel inicial, o card **Avaliações** mostra o total, a nota média e quantas chegaram nos últimos 7 dias.
+
 ## Cliques no WhatsApp
 
 Mostra quantas vezes visitantes clicaram em um botão de WhatsApp do site, nos últimos 7 e 30 dias. Não é o número de vendas nem de conversas: é só o clique. Não são guardados nome, telefone nem IP.

@@ -52,7 +52,7 @@
   </script>
 </head>
 <body>
-  <!-- Ícones reutilizados (WhatsApp, seta, check) -->
+  <!-- Ícones reutilizados (WhatsApp, seta, estrela, fechar, check) -->
   <svg class="sr-only" aria-hidden="true" focusable="false">
     <symbol id="i-wa" viewBox="0 0 24 24">
       <path d="M12 2.6a9.4 9.4 0 0 0-8.1 14.2L2.6 21.4l4.7-1.3A9.4 9.4 0 1 0 12 2.6Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
@@ -60,6 +60,12 @@
     </symbol>
     <symbol id="i-arrow" viewBox="0 0 24 24">
       <path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-star" viewBox="0 0 24 24">
+      <path d="m12 2.8 2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3-4.6-4.4 6.3-.9L12 2.8Z" fill="currentColor"/>
+    </symbol>
+    <symbol id="i-close" viewBox="0 0 24 24">
+      <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
     </symbol>
     <symbol id="i-check" viewBox="0 0 24 24">
       <path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -247,8 +253,11 @@
       </div>
 
       <div class="container about-lanes" data-about-lanes hidden>
-        <h3 class="about-lanes__title">Faixas do catálogo</h3>
-        <ul class="lanes" data-about-lanes-list></ul>
+        <div class="about-lanes__head">
+          <h3 class="about-lanes__title" id="faixas-titulo">Escolha pela categoria</h3>
+          <p class="about-lanes__text">Toque numa categoria para ver só os produtos dela no catálogo.</p>
+        </div>
+        <ul class="lanes" aria-labelledby="faixas-titulo" data-about-lanes-list></ul>
       </div>
     </section>
 
@@ -322,13 +331,95 @@
 
     <div class="kelvin-bar" aria-hidden="true"></div>
 
-    <!-- AVALIAÇÕES -->
+    <!-- AVALIAÇÕES: resumo, lista e formulário vêm de /api/reviews (js/main.js).
+         Sem a API (file:// ou servidor fora do ar), fica o convite pelo WhatsApp. -->
     <section class="section reviews" id="avaliacoes" aria-labelledby="avaliacoes-titulo">
       <div class="container reviews-inner">
         <p class="k-label k-5000">Avaliações</p>
         <h2 class="section-title reviews-title" id="avaliacoes-titulo">Avaliações de clientes</h2>
-        <div class="reviews-body" data-reviews></div>
+        <p class="reviews-notice" role="status" tabindex="-1" data-reviews-notice></p>
+        <div class="reviews-body" data-reviews aria-busy="true"></div>
       </div>
+
+      <dialog class="review-dialog" id="avaliar-produto" aria-labelledby="avaliar-titulo" data-review-dialog>
+        <form class="review-form" novalidate data-review-form>
+          <div class="review-form__head">
+            <h2 class="review-form__title" id="avaliar-titulo">Avaliar produto</h2>
+            <button class="review-form__close" type="button" aria-label="Fechar" data-review-close>
+              <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+            </button>
+          </div>
+          <p class="review-form__note">A avaliação é publicada na hora, com o nome que você informar. Não pedimos e-mail nem telefone. Campos com * são obrigatórios.</p>
+
+          <div class="review-field">
+            <label class="finder-label" for="review-nome">Seu nome <span aria-hidden="true">*</span><span class="sr-only">(obrigatório)</span></label>
+            <input class="finder-input" id="review-nome" name="author" type="text" autocomplete="name" maxlength="60" required aria-describedby="review-nome-erro">
+            <p class="finder-error" id="review-nome-erro" hidden></p>
+          </div>
+
+          <div class="review-field">
+            <label class="finder-label" for="review-produto">Produto que você comprou <span aria-hidden="true">*</span><span class="sr-only">(obrigatório)</span></label>
+            <select class="finder-input finder-select" id="review-produto" name="productId" required aria-describedby="review-produto-erro">
+              <option value="">Carregando produtos…</option>
+            </select>
+            <p class="finder-error" id="review-produto-erro" hidden></p>
+          </div>
+
+          <fieldset class="review-field rating-input" aria-describedby="review-nota-erro" data-rating>
+            <legend class="finder-label">Nota <span aria-hidden="true">*</span><span class="sr-only">(obrigatório)</span></legend>
+            <div class="rating-input__row">
+              <div class="rating-input__stars">
+                <label class="rating-input__star"><input type="radio" name="rating" value="1" required><svg class="rating-input__icon" aria-hidden="true"><use href="#i-star"/></svg><span class="sr-only">1 de 5</span></label>
+                <label class="rating-input__star"><input type="radio" name="rating" value="2"><svg class="rating-input__icon" aria-hidden="true"><use href="#i-star"/></svg><span class="sr-only">2 de 5</span></label>
+                <label class="rating-input__star"><input type="radio" name="rating" value="3"><svg class="rating-input__icon" aria-hidden="true"><use href="#i-star"/></svg><span class="sr-only">3 de 5</span></label>
+                <label class="rating-input__star"><input type="radio" name="rating" value="4"><svg class="rating-input__icon" aria-hidden="true"><use href="#i-star"/></svg><span class="sr-only">4 de 5</span></label>
+                <label class="rating-input__star"><input type="radio" name="rating" value="5"><svg class="rating-input__icon" aria-hidden="true"><use href="#i-star"/></svg><span class="sr-only">5 de 5</span></label>
+              </div>
+              <p class="rating-input__text" aria-hidden="true" data-rating-text>Escolha de 1 a 5 estrelas</p>
+            </div>
+            <p class="finder-error" id="review-nota-erro" hidden></p>
+          </fieldset>
+
+          <div class="review-field">
+            <label class="finder-label" for="review-comentario">Comentário <span class="review-optional">(opcional)</span></label>
+            <textarea class="finder-input review-textarea" id="review-comentario" name="comment" rows="4" maxlength="1000" placeholder="Como ficou no seu veículo?" aria-describedby="review-comentario-contador review-comentario-erro"></textarea>
+            <div class="review-field__foot">
+              <p class="finder-error" id="review-comentario-erro" hidden></p>
+              <p class="review-counter" id="review-comentario-contador">0 de 1000 caracteres</p>
+            </div>
+          </div>
+
+          <div class="review-field review-photos-field">
+            <p class="finder-label" id="review-fotos-rotulo">Fotos <span class="review-optional">(opcional)</span></p>
+            <div class="review-photos__bar">
+              <input class="sr-only review-photos__input" id="review-fotos" type="file" accept="image/*" multiple aria-describedby="review-fotos-dica review-fotos-erro">
+              <label class="btn btn--ghost btn--sm review-photos__add" for="review-fotos" data-review-photos-add>Adicionar fotos</label>
+              <span class="review-hint" data-review-photos-count>0 de 3 fotos</span>
+            </div>
+            <p class="review-hint" id="review-fotos-dica">Até 3 fotos. Elas são reduzidas no seu aparelho antes do envio.</p>
+            <ul class="review-photos" aria-labelledby="review-fotos-rotulo" data-review-photos hidden></ul>
+            <p class="finder-error" id="review-fotos-erro" hidden></p>
+          </div>
+
+          <div class="review-hp" aria-hidden="true">
+            <label for="review-website">Site (deixe em branco)</label>
+            <input id="review-website" name="website" type="text" tabindex="-1" autocomplete="off">
+          </div>
+
+          <p class="review-form__status" role="status" data-review-form-status></p>
+          <div class="review-form__actions">
+            <button class="btn btn--ghost" type="button" data-review-close>Cancelar</button>
+            <button class="btn btn--primary" type="submit" data-review-submit>Publicar avaliação</button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog class="photo-dialog" aria-label="Foto da avaliação" data-review-photo>
+        <button class="photo-dialog__close" type="button" aria-label="Fechar foto" data-photo-close>
+          <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+        </button>
+        <img class="photo-dialog__img" alt="" data-photo-img>
+      </dialog>
     </section>
 
     <!-- FAQ -->

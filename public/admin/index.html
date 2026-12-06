@@ -57,6 +57,7 @@
         <a class="nav-link" href="#/painel" data-route="painel">Painel</a>
         <a class="nav-link" href="#/produtos" data-route="produtos">Produtos</a>
         <a class="nav-link" href="#/categorias" data-route="categorias">Categorias</a>
+        <a class="nav-link" href="#/avaliacoes" data-route="avaliacoes">Avaliações</a>
       </nav>
       <div class="sidebar__foot">
         <p class="sidebar__user" id="sidebar-user"></p>
@@ -134,12 +135,25 @@
         <div class="chips" id="category-chips"></div>
         <div id="category-list"></div>
       </section>
+
+      <!-- 6. Avaliações -->
+      <section class="view" id="view-avaliacoes" data-view="avaliacoes" hidden>
+        <div class="view__head">
+          <h1 class="page-title" tabindex="-1">Avaliações</h1>
+        </div>
+        <p class="count" id="review-count" aria-live="polite"></p>
+        <div id="review-list"></div>
+        <div class="load-more" id="review-more-wrap" hidden>
+          <button class="btn btn--ghost" type="button" id="review-more">Carregar mais avaliações</button>
+        </div>
+      </section>
     </main>
 
     <nav class="tabbar" aria-label="Seções">
       <a class="tab" href="#/painel" data-route="painel"><span class="tab__icon" aria-hidden="true">◧</span>Painel</a>
       <a class="tab" href="#/produtos" data-route="produtos"><span class="tab__icon" aria-hidden="true">▤</span>Produtos</a>
       <a class="tab" href="#/categorias" data-route="categorias"><span class="tab__icon" aria-hidden="true">▦</span>Categorias</a>
+      <a class="tab" href="#/avaliacoes" data-route="avaliacoes"><span class="tab__icon" aria-hidden="true">★</span>Avaliações</a>
       <a class="tab" href="/" target="_blank" rel="noopener"><span class="tab__icon" aria-hidden="true">↗</span>Site<span class="sr-only"> (abre em nova aba)</span></a>
     </nav>
   </div>

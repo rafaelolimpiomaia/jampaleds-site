@@ -95,6 +95,27 @@ function migrate(db) {
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_products_source_ref ON products(source_ref)');
   // Alt igual ao nome vira NULL: o JSON usa o nome atual como alt padrão (acompanha renomeações).
   db.exec('UPDATE products SET image_alt = NULL WHERE image_alt = name');
+  // Avaliações de clientes (sem IP, e-mail ou telefone). product_name guarda o nome no momento do envio.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS reviews (
+      id INTEGER PRIMARY KEY,
+      author TEXT NOT NULL,
+      product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+      product_name TEXT NOT NULL,
+      rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+      comment TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_reviews_created ON reviews(created_at);
+    CREATE INDEX IF NOT EXISTS idx_reviews_product ON reviews(product_id);
+    CREATE TABLE IF NOT EXISTS review_images (
+      id INTEGER PRIMARY KEY,
+      review_id INTEGER NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
+      path TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_review_images_review ON review_images(review_id);
+  `);
 }
 
 export function openDatabase(dbPath = getDbPath()) {

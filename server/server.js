@@ -9,10 +9,12 @@ import { ensureUploadDirs } from './images.js';
 import { registerAdminRoutes } from './routes/admin.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerPublicRoutes } from './routes/public.js';
+import { registerReviewRoutes } from './routes/reviews.js';
 import { serveStatic } from './static.js';
 
 const router = new Router();
 registerPublicRoutes(router);
+registerReviewRoutes(router);
 registerAuthRoutes(router);
 registerAdminRoutes(router);
 

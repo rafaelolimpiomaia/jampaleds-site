@@ -137,3 +137,75 @@ Erro (todas as rotas): HTTP 4xx/5xx com `{ "error": { "code": "VALIDATION|NOT_FO
 - `public/admin/index.html`, `admin.css` e `admin.js`, em vanilla. Ao abrir, chama `/api/auth/me` e mostra a tela de login ou o painel.
 - Guarda o `csrfToken` apenas em memória e o envia em toda requisição mutável.
 - Antes do upload, a imagem é redimensionada no navegador com canvas para no máximo 1600 px e convertida em WebP com qualidade 0.85.
+
+## Avaliações de clientes (adicionado em 2026-12-05, pedido do cliente)
+
+O cliente avalia no próprio site: informa o nome, escolhe o produto que comprou, dá uma nota de 1 a 5 estrelas e pode anexar até 3 fotos (opcional). A avaliação é publicada na hora. O admin pode excluir avaliações pelo painel. Nada é semeado: só aparecem avaliações enviadas por clientes reais.
+
+### Banco
+```sql
+reviews(id INTEGER PRIMARY KEY, author TEXT NOT NULL,
+        product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+        product_name TEXT NOT NULL /* nome do produto no momento do envio */,
+        rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+        comment TEXT /* opcional */, created_at TEXT NOT NULL)
+review_images(id INTEGER PRIMARY KEY, review_id INTEGER NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
+              path TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0)
+```
+- Criadas por migração idempotente. Não guardam IP, e-mail nem telefone.
+- As fotos ficam em `public/uploads/reviews/<reviewId>-<hex8>.<ext>`, com nome gerado pelo servidor.
+
+### JSON de avaliação
+```json
+{ "id": 1, "author": "Maria", "rating": 5, "comment": "Ficou ótimo" | null,
+  "product": { "id": 3, "name": "LED 15.000LM" },
+  "images": [{ "url": "/uploads/reviews/1-ab12cd34.webp" }],
+  "createdAt": "2026-12-05T12:00:00.000Z" }
+```
+- `product.id` é `null` se o produto tiver sido excluído depois. `product.name` vem de `product_name`.
+
+### API pública
+- `GET /api/reviews?limit=12&offset=0` → `{ "reviews": [...], "summary": { "count": N, "average": 4.6 | null, "distribution": { "1": n, "2": n, "3": n, "4": n, "5": n } }, "hasMore": bool }`.
+  - Ordem: mais recentes primeiro.
+  - `limit` vai de 1 a 50 (padrão 12) e `offset` é ≥ 0.
+  - `average` tem uma casa decimal e é `null` quando não há avaliações.
+- `POST /api/reviews` → 201 `{ "review": {...} }`. Corpo JSON:
+  ```json
+  { "author": "Maria", "productId": 3, "rating": 5, "comment": "…" | null,
+    "images": ["data:image/webp;base64,…"], "website": "" }
+  ```
+  - `author`: de 2 a 60 caracteres, com as mesmas regras de `name` (sem caracteres de controle e com pelo menos um caractere visível).
+  - `productId`: tem que ser um produto **ativo**.
+  - `rating`: inteiro de 1 a 5.
+  - `comment`: opcional, até 1000 caracteres. Aceita `\n` (CRLF vira LF). Vazio vira `null`.
+  - `images`: opcional, até 3 data URLs. Cada uma passa pela mesma validação das imagens de produto (magic bytes JPEG/PNG/WebP, até 4 MB decodificada).
+  - `website`: campo *honeypot*, que precisa vir vazio ou ausente. Preenchido → 400.
+  - Corpo de até 14 MB nesta rota.
+  - **Origin obrigatório e igual ao host** (proteção contra envio cruzado). Sem Origin ou com Origin diferente → 403 `FORBIDDEN`. Não exige sessão nem CSRF token.
+  - **Limite por IP** (só em memória): 3 avaliações a cada 10 minutos e 10 por dia. Acima disso → 429 `RATE_LIMITED`.
+  - Erros de validação no formato padrão `VALIDATION` com `fields`.
+  - Se a gravação de uma imagem falhar, nada é salvo: os arquivos já gravados são apagados e a avaliação não é criada.
+
+### API do painel (sessão + CSRF)
+- `GET /api/admin/reviews?limit=50&offset=0` → `{ "reviews": [...], "total": N }`, mais recentes primeiro.
+- `DELETE /api/admin/reviews/:id` → 204. Apaga também os arquivos das fotos. ID inexistente → 404.
+- `GET /api/admin/stats` ganha `"reviews": { "total", "average", "last7d" }`.
+
+### Site
+- A seção `#avaliacoes` carrega `GET /api/reviews`.
+  - Com avaliações: mostra o resumo (média, estrelas, total e distribuição) e os cards (nome, estrelas, produto, comentário, miniaturas que abrem a foto e data), com "Ver mais avaliações" paginado.
+  - Sem avaliações: mostra o convite para ser o primeiro a avaliar.
+- O formulário "Avaliar" tem:
+  - nome;
+  - produto, um `<select>` com os produtos ativos já carregados e agrupados por categoria;
+  - estrelas de 1 a 5, como grupo de radios acessível, operável por teclado e com rótulo "N de 5";
+  - comentário opcional;
+  - até 3 fotos opcionais, com pré-visualização e botão de remover. Antes do envio, o navegador redimensiona para no máximo 1280 px e converte para WebP com qualidade 0.82.
+- Validação no cliente igual à do servidor. O botão fica bloqueado enquanto envia, para evitar envio duplo. Ao terminar, mostra uma mensagem de sucesso e a avaliação aparece no topo da lista.
+- Se a API não estiver disponível (por exemplo em `file://`), a seção mostra o convite com o link do WhatsApp e esconde o formulário.
+- Todo texto do cliente é inserido com `textContent`, nunca com `innerHTML`.
+- `window.JAMPA_CONFIG.reviews` deixa de existir. As avaliações vêm só da API.
+
+### Painel
+- Nova rota `#/avaliacoes` no menu, com a lista: nome, estrelas, produto, comentário, miniaturas e data. Cada item tem o botão **Excluir**, que pede confirmação (`<dialog>`) e chama `DELETE`.
+- O dashboard ganha um indicador de avaliações: total, média e últimos 7 dias.
